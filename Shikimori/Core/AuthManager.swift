@@ -436,7 +436,13 @@ final class AuthManager: ObservableObject {
             start += 50
             let list = chunk.map(String.init).joined(separator: ",")
             let query = "{ \(field)(ids: \"\(list)\", limit: 50) { id poster { originalUrl mainUrl previewUrl } } }"
-            guard let data = try? await send("POST", "/api/graphql", json: ["query": query]),
+            // при сбое (например, много запросов сразу) пробуем ещё раз
+            var raw = try? await send("POST", "/api/graphql", json: ["query": query])
+            if raw == nil {
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                raw = try? await send("POST", "/api/graphql", json: ["query": query])
+            }
+            guard let data = raw,
                   let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let dataObj = root["data"] as? [String: Any],
                   let rows = dataObj[field] as? [[String: Any]] else { continue }
@@ -467,7 +473,13 @@ final class AuthManager: ObservableObject {
             start += 50
             let list = chunk.map(String.init).joined(separator: ",")
             let query = "{ \(field)(ids: \"\(list)\", limit: 50) { id poster { originalUrl mainUrl previewUrl } } }"
-            guard let data = try? await send("POST", "/api/graphql", json: ["query": query]),
+            // при сбое (например, много запросов сразу) пробуем ещё раз
+            var raw = try? await send("POST", "/api/graphql", json: ["query": query])
+            if raw == nil {
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                raw = try? await send("POST", "/api/graphql", json: ["query": query])
+            }
+            guard let data = raw,
                   let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let dataObj = root["data"] as? [String: Any],
                   let rows = dataObj[field] as? [[String: Any]] else { continue }

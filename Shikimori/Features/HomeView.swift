@@ -3,67 +3,32 @@ import SwiftUI
 struct HomeView: View {
     @State private var randomRef: MediaRef?
     @State private var refreshID = UUID()
+    @AppStorage("home-kind") private var kindRaw = MediaKind.anime.rawValue
 
-    /// Текущий сезон по месяцу (зима: янв–мар, весна: апр–июн, лето: июл–сен, осень: окт–дек).
-    private static var season: (code: String, title: String) {
-        let cal = Calendar.current
-        let m = cal.component(.month, from: Date())
-        let y = cal.component(.year, from: Date())
-        switch m {
-        case 1...3: return ("winter_\(y)", "зимы \(y)")
-        case 4...6: return ("spring_\(y)", "весны \(y)")
-        case 7...9: return ("summer_\(y)", "лета \(y)")
-        default: return ("fall_\(y)", "осени \(y)")
-        }
-    }
+    private var kind: MediaKind { MediaKind(rawValue: kindRaw) ?? .anime }
 
     var body: some View {
-        let season = Self.season
         NavigationStack {
             ScrollView {
                 // Ленивая колонка: блоки начинают загружаться только когда экран доходит до них
                 LazyVStack(alignment: .leading, spacing: 28) {
-                    HomeShortcuts(randomRef: $randomRef)
+                    Picker("Раздел", selection: $kindRaw) {
+                        ForEach(MediaKind.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 20)
 
-                    TodayRibbon()
+                    HomeShortcuts(kind: kind, randomRef: $randomRef)
 
-                    PagedRibbon(
-                        title: "Сейчас выходит",
-                        subtitle: "Все онгоинги, сначала популярные",
-                        model: PagedMedia(order: "popularity", status: "ongoing", cacheKey: "home-ongoing"))
-
-                    PagedRibbon(
-                        title: "Новинки на сайте",
-                        subtitle: "Недавно добавленные тайтлы",
-                        model: PagedMedia(order: "created_at_desc",
-                                          filters: [URLQueryItem(name: "kind", value: "tv,movie,ova,ona")],
-                                          cacheKey: "home-new"))
-
-                    PagedRibbon(
-                        title: "Лучшее \(season.title)",
-                        subtitle: "По оценке пользователей",
-                        model: PagedMedia(order: "ranked",
-                                          filters: [URLQueryItem(name: "season", value: season.code),
-                                                    URLQueryItem(name: "kind", value: "tv,movie,ova,ona")],
-                                          cacheKey: "home-season-best"))
-
-                    PagedRibbon(
-                        title: "Скоро выйдет",
-                        subtitle: "Анонсы, сначала ожидаемые",
-                        model: PagedMedia(order: "popularity", status: "anons", cacheKey: "home-anons"))
-
-                    NewsPreview()
-
-                    PagedRibbon(
-                        title: "Новая манга",
-                        subtitle: "Недавно добавленная на сайт",
-                        model: PagedMedia(kind: .manga, order: "created_at_desc",
-                                          filters: [URLQueryItem(name: "kind", value: "manga,manhwa,manhua")],
-                                          cacheKey: "home-new-manga"))
+                    switch kind {
+                    case .anime: animeBlocks
+                    case .manga: bookBlocks(.manga)
+                    case .ranobe: bookBlocks(.ranobe)
+                    }
                 }
                 .padding(.vertical, 12)
                 .padding(.bottom, 100)
-                .id(refreshID)
+                .id("\(refreshID)-\(kindRaw)")
             }
             .background(AppBackground())
             .navigationTitle("Shikimori")
@@ -75,5 +40,82 @@ struct HomeView: View {
                 try? await Task.sleep(nanoseconds: 600_000_000)
             }
         }
+    }
+
+    // MARK: Аниме
+
+    @ViewBuilder private var animeBlocks: some View {
+        let current = AnimeSeason.current()
+        let next = AnimeSeason.next()
+        let tvKinds = URLQueryItem(name: "kind", value: "tv,movie,ova,ona")
+
+        TodayRibbon()
+
+        PagedRibbon(
+            title: "Сейчас выходит",
+            subtitle: "Онгоинги, сначала популярные",
+            spec: MediaSpec(order: "popularity", status: "ongoing", cacheKey: "home-ongoing"))
+
+        PagedRibbon(
+            title: "\(current.season.title) \(String(current.year))",
+            subtitle: "Лучшее по оценке · можно выбрать другой сезон",
+            season: (current.season, current.year, "ranked"),
+            spec: MediaSpec(order: "ranked",
+                            filters: [URLQueryItem(name: "season", value: "\(current.season.rawValue)_\(current.year)"), tvKinds],
+                            cacheKey: "home-season-best"))
+
+        PagedRibbon(
+            title: "\(next.season.title) \(String(next.year))",
+            subtitle: "Анонсы следующего сезона по популярности",
+            season: (next.season, next.year, "popularity"),
+            spec: MediaSpec(order: "popularity",
+                            filters: [URLQueryItem(name: "season", value: "\(next.season.rawValue)_\(next.year)"), tvKinds],
+                            cacheKey: "home-season-next"))
+
+        PagedRibbon(
+            title: "Скоро выйдет",
+            subtitle: "Анонсы, сначала ожидаемые",
+            spec: MediaSpec(order: "popularity", status: "anons", cacheKey: "home-anons"))
+
+        PagedRibbon(
+            title: "Новинки на сайте",
+            subtitle: "Недавно добавленные тайтлы",
+            spec: MediaSpec(order: "created_at_desc", filters: [tvKinds], cacheKey: "home-new"))
+
+        NewsPreview()
+    }
+
+    // MARK: Манга и ранобэ
+
+    @ViewBuilder private func bookBlocks(_ kind: MediaKind) -> some View {
+        let name = kind == .manga ? "манга" : "ранобэ"
+        let tag = kind.rawValue
+
+        PagedRibbon(
+            title: "Сейчас выходит",
+            subtitle: "Выходящая \(name), сначала популярная",
+            spec: MediaSpec(kind: kind, order: "popularity", status: "ongoing", cacheKey: "home-\(tag)-ongoing"))
+
+        PagedRibbon(
+            title: "Лучшее",
+            subtitle: "По оценке пользователей",
+            spec: MediaSpec(kind: kind, order: "ranked", cacheKey: "home-\(tag)-best"))
+
+        PagedRibbon(
+            title: "Скоро выйдет",
+            subtitle: "Анонсы, сначала ожидаемые",
+            spec: MediaSpec(kind: kind, order: "popularity", status: "anons", cacheKey: "home-\(tag)-anons"))
+
+        PagedRibbon(
+            title: "Завершённое",
+            subtitle: "Полностью изданное, сначала популярное",
+            spec: MediaSpec(kind: kind, order: "popularity", status: "released", cacheKey: "home-\(tag)-released"))
+
+        PagedRibbon(
+            title: "Новинки на сайте",
+            subtitle: "Недавно добавленные тайтлы",
+            spec: MediaSpec(kind: kind, order: "created_at_desc", cacheKey: "home-\(tag)-new"))
+
+        NewsPreview()
     }
 }

@@ -1,90 +1,180 @@
 import SwiftUI
 
-/// Постраничная выборка тайтлов для лент и экранов «Все»: первая страница из кэша сразу, остальные подгружаются при прокрутке.
+/// Что именно загружать: вид, сортировка, статус, фильтры.
+struct MediaSpec {
+    var kind: MediaKind = .anime
+    var order: String
+    var status: String? = nil
+    var filters: [URLQueryItem] = []
+    var cacheKey: String? = nil
+}
+
+/// Сезоны выхода аниме. Зима: янв–мар, весна: апр–июн, лето: июл–сен, осень: окт–дек.
+enum AnimeSeason: String, CaseIterable, Identifiable {
+    case winter, spring, summer, fall
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .winter: return "Зима"
+        case .spring: return "Весна"
+        case .summer: return "Лето"
+        case .fall: return "Осень"
+        }
+    }
+
+    static func current(_ date: Date = Date()) -> (season: AnimeSeason, year: Int) {
+        let cal = Calendar.current
+        let m = cal.component(.month, from: date)
+        let y = cal.component(.year, from: date)
+        switch m {
+        case 1...3: return (.winter, y)
+        case 4...6: return (.spring, y)
+        case 7...9: return (.summer, y)
+        default: return (.fall, y)
+        }
+    }
+
+    static func next(_ date: Date = Date()) -> (season: AnimeSeason, year: Int) {
+        let c = current(date)
+        switch c.season {
+        case .winter: return (.spring, c.year)
+        case .spring: return (.summer, c.year)
+        case .summer: return (.fall, c.year)
+        case .fall: return (.winter, c.year + 1)
+        }
+    }
+}
+
+/// Постраничная выборка тайтлов для лент и экранов «Все».
 @MainActor
 final class PagedMedia: ObservableObject {
-    let kind: MediaKind
-    let order: String
-    let status: String?
-    let filters: [URLQueryItem]
+    private(set) var spec: MediaSpec
     let pageSize: Int
-    let cacheKey: String?
 
     @Published private(set) var items: [Media] = []
     @Published private(set) var loading = false
     @Published private(set) var hasMore = true
+    @Published private(set) var loadedOnce = false
     @Published var error: String?
     private var page = 1
     private var started = false
+    private var generation = 0
 
-    init(kind: MediaKind = .anime, order: String, status: String? = nil, filters: [URLQueryItem] = [], pageSize: Int = 12, cacheKey: String? = nil) {
-        self.kind = kind
-        self.order = order
-        self.status = status
-        self.filters = filters
+    var kind: MediaKind { spec.kind }
+
+    init(spec: MediaSpec, pageSize: Int = 10) {
+        self.spec = spec
         self.pageSize = pageSize
-        self.cacheKey = cacheKey
     }
 
     func start() async {
         guard !started else { return }
         started = true
-        if let key = cacheKey, let cached = DiskCache.load([Media].self, key: key) { items = cached }
+        if let key = spec.cacheKey, let cached = DiskCache.load([Media].self, key: key) { items = cached }
         await fetch(reset: true)
     }
 
     func reload() async {
         started = true
+        generation += 1
         await fetch(reset: true)
     }
 
-    /// Подгрузка, когда до конца ленты остаётся несколько карточек.
+    /// Новые условия (например, другой сезон или сортировка): список очищается и грузится заново.
+    func apply(_ newSpec: MediaSpec) async {
+        spec = newSpec
+        started = true
+        generation += 1
+        items = []
+        error = nil
+        hasMore = true
+        loadedOnce = false
+        page = 1
+        await fetch(reset: true)
+    }
+
+    /// Подгрузка, когда до конца списка остаётся несколько карточек.
     func loadMore(after item: Media) async {
         guard hasMore, !loading, let idx = items.firstIndex(where: { $0.id == item.id }), idx >= items.count - 4 else { return }
         await fetch(reset: false)
     }
 
     private func fetch(reset: Bool) async {
-        guard !loading else { return }
+        if !reset && loading { return }
+        let gen = generation
         loading = true
-        defer { loading = false }
+        defer { if gen == generation { loading = false; loadedOnce = true } }
         do {
-            let result = try await AuthManager.shared.media(
-                kind: kind, order: order, status: status, filters: filters, page: reset ? 1 : page, limit: pageSize)
+            var result = try await AuthManager.shared.media(
+                kind: spec.kind, order: spec.order, status: spec.status, filters: spec.filters,
+                page: reset ? 1 : page, limit: pageSize)
+            guard gen == generation else { return }
+            // Постеры, которые уже были у этих тайтлов, не теряем, если свежий ответ их не принёс
+            var known: [Int: PosterURLs] = [:]
+            for m in items { if let p = m.posterURLs { known[m.id] = p } }
+            for i in result.indices where result[i].posterURLs == nil { result[i].posterURLs = known[result[i].id] }
             if reset {
                 items = result
                 page = 2
-                if let key = cacheKey, !result.isEmpty { DiskCache.save(result, key: key) }
+                if let key = spec.cacheKey, !result.isEmpty { DiskCache.save(result, key: key) }
             } else {
-                let known = Set(items.map(\.id))
-                items += result.filter { !known.contains($0.id) }
+                let ids = Set(items.map(\.id))
+                items += result.filter { !ids.contains($0.id) }
                 page += 1
             }
             hasMore = result.count >= pageSize
             error = nil
+            let lacking = items.filter { $0.posterURLs == nil }.map(\.id)
+            if !lacking.isEmpty { Task { await self.fillPosters(lacking, gen: gen) } }
         } catch is CancellationError {
         } catch {
-            if items.isEmpty { self.error = error.localizedDescription }
+            if gen == generation, items.isEmpty { self.error = error.localizedDescription }
         }
+    }
+
+    /// Повторный запрос постеров для тех, у кого их нет (первый запрос мог не пройти при большой нагрузке).
+    private func fillPosters(_ ids: [Int], gen: Int) async {
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        guard gen == generation else { return }
+        let posters = await AuthManager.shared.fetchPosters(ids: ids, kind: spec.kind)
+        guard gen == generation, !posters.isEmpty else { return }
+        for i in items.indices where items[i].posterURLs == nil {
+            if let p = posters[items[i].id] { items[i].posterURLs = p }
+        }
+        if let key = spec.cacheKey, !items.isEmpty, page <= 2 { DiskCache.save(Array(items.prefix(pageSize)), key: key) }
     }
 }
 
-/// Лента на главной: подгружается, когда экран дошёл до неё, и дальше по мере прокрутки вправо.
+/// Лента на главной: 10 тайтлов, остальное — по нажатию на название блока.
 struct PagedRibbon: View {
     let title: String
     let subtitle: String?
+    /// Если задан, заголовок ведёт на экран сезона с фильтром, а не на обычный список.
+    let season: (season: AnimeSeason, year: Int, sort: String)?
     @StateObject private var model: PagedMedia
 
-    init(title: String, subtitle: String? = nil, model: @autoclosure @escaping () -> PagedMedia) {
+    init(title: String, subtitle: String? = nil,
+         season: (season: AnimeSeason, year: Int, sort: String)? = nil,
+         spec: @autoclosure @escaping () -> MediaSpec) {
         self.title = title
         self.subtitle = subtitle
-        _model = StateObject(wrappedValue: model())
+        self.season = season
+        _model = StateObject(wrappedValue: PagedMedia(spec: spec(), pageSize: 10))
+    }
+
+    @ViewBuilder private var destination: some View {
+        if let season {
+            SeasonScreen(season: season.season, year: season.year, sort: season.sort)
+        } else {
+            MediaListScreen(title: title, spec: model.spec)
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             NavigationLink {
-                MediaListScreen(title: title, source: model)
+                destination
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -110,14 +200,26 @@ struct PagedRibbon: View {
                             TitleCard(media: item, kind: model.kind, width: 124)
                         }
                         .buttonStyle(.plain)
-                        .onAppear { Task { await model.loadMore(after: item) } }
                     }
-                    if model.loading || (model.items.isEmpty && model.error == nil) {
-                        ForEach(0..<(model.items.isEmpty ? 3 : 1), id: \.self) { _ in
+                    if model.loading && model.items.isEmpty || (model.items.isEmpty && model.error == nil) {
+                        ForEach(0..<3, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .fill(Theme.card)
                                 .frame(width: 124, height: 186)
                         }
+                    } else if !model.items.isEmpty {
+                        NavigationLink {
+                            destination
+                        } label: {
+                            VStack(spacing: 8) {
+                                Image(systemName: "arrow.right.circle.fill").font(.title)
+                                Text("Все").font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 84, height: 186)
+                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -131,9 +233,8 @@ struct PagedRibbon: View {
     }
 }
 
-/// Полный список ленты сеткой, с подгрузкой при прокрутке.
-struct MediaListScreen: View {
-    let title: String
+/// Сетка тайтлов с подгрузкой при прокрутке.
+struct MediaGrid: View {
     @ObservedObject var source: PagedMedia
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
@@ -155,12 +256,95 @@ struct MediaListScreen: View {
             if let message = source.error {
                 ErrorBanner(message: message) { Task { await source.reload() } }.padding()
             }
+            if source.loadedOnce, !source.loading, source.error == nil, source.items.isEmpty {
+                ContentUnavailableView("Ничего не найдено", systemImage: "tray")
+                    .padding(.top, 40)
+            }
             Color.clear.frame(height: 100)
         }
         .background(AppBackground())
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await source.start() }
+    }
+}
+
+/// Полный список ленты: свой постраничный загрузчик по 24 тайтла.
+struct MediaListScreen: View {
+    let title: String
+    @StateObject private var source: PagedMedia
+
+    init(title: String, spec: MediaSpec) {
+        self.title = title
+        var s = spec
+        s.cacheKey = nil
+        _source = StateObject(wrappedValue: PagedMedia(spec: s, pageSize: 24))
+    }
+
+    var body: some View {
+        MediaGrid(source: source)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .task { await source.start() }
+    }
+}
+
+/// Экран сезона: заголовок и список меняются вместе с фильтром. Фильтр живёт только на этом экране и сбрасывается при выходе.
+struct SeasonScreen: View {
+    @State private var season: AnimeSeason
+    @State private var year: Int
+    @State private var sort: String
+    @StateObject private var source: PagedMedia
+
+    private static let sorts: [(String, String)] = [
+        ("popularity", "Популярность"), ("ranked", "Оценка"), ("aired_on", "Дата выхода"), ("name", "Название")
+    ]
+
+    init(season: AnimeSeason, year: Int, sort: String) {
+        _season = State(initialValue: season)
+        _year = State(initialValue: year)
+        _sort = State(initialValue: sort)
+        _source = StateObject(wrappedValue: PagedMedia(spec: Self.spec(season, year, sort), pageSize: 24))
+    }
+
+    private static func spec(_ season: AnimeSeason, _ year: Int, _ sort: String) -> MediaSpec {
+        MediaSpec(order: sort,
+                  filters: [URLQueryItem(name: "season", value: "\(season.rawValue)_\(year)"),
+                            URLQueryItem(name: "kind", value: "tv,movie,ova,ona")])
+    }
+
+    private var years: [Int] {
+        let top = AnimeSeason.next().year + 1
+        return Array((1960...top).reversed())
+    }
+
+    var body: some View {
+        MediaGrid(source: source)
+            .navigationTitle("\(season.title) \(String(year))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Menu("Сортировка") {
+                            Picker("Сортировка", selection: $sort) {
+                                ForEach(Self.sorts, id: \.0) { Text($0.1).tag($0.0) }
+                            }
+                        }
+                        Menu("Сезон") {
+                            Picker("Сезон", selection: $season) {
+                                ForEach(AnimeSeason.allCases) { Text($0.title).tag($0) }
+                            }
+                        }
+                        Menu("Год") {
+                            Picker("Год", selection: $year) {
+                                ForEach(years, id: \.self) { Text(String($0)).tag($0) }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "line.3.horizontal.decrease")
+                    }
+                }
+            }
+            .task(id: "\(season.rawValue)-\(year)-\(sort)") {
+                await source.apply(Self.spec(season, year, sort))
+            }
     }
 }
 
@@ -315,25 +499,28 @@ struct NewsPreview: View {
 
 /// Быстрые переходы под заголовком.
 struct HomeShortcuts: View {
+    let kind: MediaKind
     @Binding var randomRef: MediaRef?
     @State private var busy = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                NavigationLink { CalendarView() } label: { chip("Календарь", "calendar") }
+                if kind == .anime {
+                    NavigationLink { CalendarView() } label: { chip("Календарь", "calendar") }
+                }
                 NavigationLink { ForumView() } label: { chip("Форум", "bubble.left.and.bubble.right") }
                 Button {
                     guard !busy else { return }
                     busy = true
                     Task {
-                        if let list = try? await AuthManager.shared.media(kind: .anime, order: "random", page: 1, limit: 1), let first = list.first {
-                            randomRef = MediaRef(id: first.id, kind: .anime)
+                        if let list = try? await AuthManager.shared.media(kind: kind, order: "random", page: 1, limit: 1), let first = list.first {
+                            randomRef = MediaRef(id: first.id, kind: kind)
                         }
                         busy = false
                     }
                 } label: {
-                    chip(busy ? "Ищу…" : "Случайное аниме", "dice")
+                    chip(busy ? "Ищу…" : (kind == .anime ? "Случайное аниме" : kind == .manga ? "Случайная манга" : "Случайное ранобэ"), "dice")
                 }
             }
             .buttonStyle(.plain)
