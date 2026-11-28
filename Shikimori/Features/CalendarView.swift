@@ -45,7 +45,9 @@ final class CalendarModel: ObservableObject {
 
     private func build(_ items: [CalendarItem]) {
         let cal = Calendar.current
-        let sorted = items.filter { $0.date != nil }.sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
+        // Прошедшие дни не показываем
+        let start = cal.startOfDay(for: Date())
+        let sorted = items.filter { ($0.date ?? .distantPast) >= start }.sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
         let grouped = Dictionary(grouping: sorted) { cal.startOfDay(for: $0.date!) }
         days = grouped.keys.sorted().map { Day(id: $0, items: grouped[$0] ?? []) }
     }
@@ -58,23 +60,7 @@ final class CalendarModel: ObservableObject {
         loading = true
         error = nil
         do {
-            var items = try await AuthManager.shared.calendar()
-            // Сайт убирает серию из расписания сразу после выхода (дата сдвигается на неделю вперёд).
-            // Поэтому вышедшие серии за последние 7 дней берём из сохранённого расписания.
-            let cal = Calendar.current
-            let today = cal.startOfDay(for: Date())
-            let now = Date()
-            let weekAgo = cal.date(byAdding: .day, value: -7, to: today) ?? today
-            func dayKey(_ i: CalendarItem) -> String { "\(i.anime.id)-\(Int((i.date ?? .distantPast).timeIntervalSince1970 / 86400))" }
-            let fresh = Set(items.map(dayKey))
-            let saved = DiskCache.load([CalendarItem].self, key: cacheKey) ?? []
-            var kept = Set<String>()
-            for old in saved {
-                guard let d = old.date, d >= weekAgo, d < now else { continue }
-                let k = dayKey(old)
-                guard !fresh.contains(k), kept.insert(k).inserted else { continue }
-                items.append(old)
-            }
+            let items = try await AuthManager.shared.calendar()
             build(items)
             DiskCache.save(items, key: cacheKey)
         } catch is CancellationError {
