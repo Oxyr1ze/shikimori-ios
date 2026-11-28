@@ -100,7 +100,7 @@ final class PagedMedia: ObservableObject {
         await fetch(reset: false)
     }
 
-    private func fetch(reset: Bool) async {
+    private func fetch(reset: Bool, attempt: Int = 0) async {
         if !reset && loading { return }
         let gen = generation
         loading = true
@@ -108,7 +108,7 @@ final class PagedMedia: ObservableObject {
         do {
             var result = try await AuthManager.shared.media(
                 kind: spec.kind, order: spec.order, status: spec.status, filters: spec.filters,
-                page: reset ? 1 : page, limit: pageSize)
+                page: reset ? 1 : page, limit: pageSize, withPosters: false)
             guard gen == generation else { return }
             // Постеры, которые уже были у этих тайтлов, не теряем, если свежий ответ их не принёс
             var known: [Int: PosterURLs] = [:]
@@ -129,14 +129,21 @@ final class PagedMedia: ObservableObject {
             if !lacking.isEmpty { Task { await self.fillPosters(lacking, gen: gen) } }
         } catch is CancellationError {
         } catch {
-            if gen == generation, items.isEmpty { self.error = error.localizedDescription }
+            guard gen == generation else { return }
+            if items.isEmpty, attempt < 2 {
+                // сбой сети: пробуем ещё раз через пару секунд, не показывая ошибку сразу
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard gen == generation else { return }
+                loading = false
+                await fetch(reset: reset, attempt: attempt + 1)
+                return
+            }
+            if items.isEmpty { self.error = error.localizedDescription }
         }
     }
 
     /// Повторный запрос постеров для тех, у кого их нет (первый запрос мог не пройти при большой нагрузке).
     private func fillPosters(_ ids: [Int], gen: Int) async {
-        try? await Task.sleep(nanoseconds: 1_200_000_000)
-        guard gen == generation else { return }
         let posters = await AuthManager.shared.fetchPosters(ids: ids, kind: spec.kind)
         guard gen == generation, !posters.isEmpty else { return }
         for i in items.indices where items[i].posterURLs == nil {
@@ -207,22 +214,11 @@ struct PagedRibbon: View {
                                 .fill(Theme.card)
                                 .frame(width: 124, height: 186)
                         }
-                    } else if !model.items.isEmpty {
-                        NavigationLink {
-                            destination
-                        } label: {
-                            VStack(spacing: 8) {
-                                Image(systemName: "arrow.right.circle.fill").font(.title)
-                                Text("Все").font(.caption.weight(.semibold))
-                            }
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 84, height: 186)
-                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 20)
+                // фиксированная высота: карточка с названием не обрезается, даже если лента сначала показала заглушки
+                .frame(height: 252, alignment: .top)
             }
             if let message = model.error, model.items.isEmpty {
                 ErrorBanner(message: message) { Task { await model.reload() } }

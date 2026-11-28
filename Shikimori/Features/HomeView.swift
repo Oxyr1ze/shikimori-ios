@@ -3,7 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @State private var randomRef: MediaRef?
     @State private var refreshID = UUID()
-    @AppStorage("home-kind") private var kindRaw = MediaKind.anime.rawValue
+    @State private var kindRaw = MediaKind.anime.rawValue
 
     private var kind: MediaKind { MediaKind(rawValue: kindRaw) ?? .anime }
 
@@ -53,20 +53,20 @@ struct HomeView: View {
 
         PagedRibbon(
             title: "Сейчас выходит",
-            subtitle: "Онгоинги, сначала популярные",
+            subtitle: "Онгоинги",
             spec: MediaSpec(order: "popularity", status: "ongoing", cacheKey: "home-ongoing"))
 
         PagedRibbon(
             title: "\(current.season.title) \(String(current.year))",
-            subtitle: "Лучшее по оценке · можно выбрать другой сезон",
-            season: (current.season, current.year, "ranked"),
-            spec: MediaSpec(order: "ranked",
+            subtitle: "Аниме сезона",
+            season: (current.season, current.year, "popularity"),
+            spec: MediaSpec(order: "popularity",
                             filters: [URLQueryItem(name: "season", value: "\(current.season.rawValue)_\(current.year)"), tvKinds],
-                            cacheKey: "home-season-best"))
+                            cacheKey: "home-season-pop"))
 
         PagedRibbon(
             title: "\(next.season.title) \(String(next.year))",
-            subtitle: "Анонсы следующего сезона по популярности",
+            subtitle: "Анонсы сезона",
             season: (next.season, next.year, "popularity"),
             spec: MediaSpec(order: "popularity",
                             filters: [URLQueryItem(name: "season", value: "\(next.season.rawValue)_\(next.year)"), tvKinds],
@@ -74,12 +74,12 @@ struct HomeView: View {
 
         PagedRibbon(
             title: "Скоро выйдет",
-            subtitle: "Анонсы, сначала ожидаемые",
+            subtitle: "Анонсы",
             spec: MediaSpec(order: "popularity", status: "anons", cacheKey: "home-anons"))
 
         PagedRibbon(
             title: "Новинки на сайте",
-            subtitle: "Недавно добавленные тайтлы",
+            subtitle: "Недавно добавленные",
             spec: MediaSpec(order: "created_at_desc", filters: [tvKinds], cacheKey: "home-new"))
 
         NewsPreview()
@@ -88,32 +88,21 @@ struct HomeView: View {
     // MARK: Манга и ранобэ
 
     @ViewBuilder private func bookBlocks(_ kind: MediaKind) -> some View {
-        let name = kind == .manga ? "манга" : "ранобэ"
         let tag = kind.rawValue
 
         PagedRibbon(
             title: "Сейчас выходит",
-            subtitle: "Выходящая \(name), сначала популярная",
+            subtitle: "Онгоинги",
             spec: MediaSpec(kind: kind, order: "popularity", status: "ongoing", cacheKey: "home-\(tag)-ongoing"))
 
         PagedRibbon(
-            title: "Лучшее",
-            subtitle: "По оценке пользователей",
-            spec: MediaSpec(kind: kind, order: "ranked", cacheKey: "home-\(tag)-best"))
-
-        PagedRibbon(
             title: "Скоро выйдет",
-            subtitle: "Анонсы, сначала ожидаемые",
+            subtitle: "Анонсы",
             spec: MediaSpec(kind: kind, order: "popularity", status: "anons", cacheKey: "home-\(tag)-anons"))
 
         PagedRibbon(
-            title: "Завершённое",
-            subtitle: "Полностью изданное, сначала популярное",
-            spec: MediaSpec(kind: kind, order: "popularity", status: "released", cacheKey: "home-\(tag)-released"))
-
-        PagedRibbon(
             title: "Новинки на сайте",
-            subtitle: "Недавно добавленные тайтлы",
+            subtitle: "Недавно добавленные",
             spec: MediaSpec(kind: kind, order: "created_at_desc", cacheKey: "home-\(tag)-new"))
 
         NewsPreview()

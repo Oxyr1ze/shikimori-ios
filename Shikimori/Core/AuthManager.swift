@@ -238,7 +238,7 @@ final class AuthManager: ObservableObject {
     // MARK: Методы API
 
     func media(kind: MediaKind, order: String, status: String? = nil, search: String? = nil,
-               filters: [URLQueryItem] = [], page: Int = 1, limit: Int = 24) async throws -> [Media] {
+               filters: [URLQueryItem] = [], page: Int = 1, limit: Int = 24, withPosters: Bool = true) async throws -> [Media] {
         var q = [
             URLQueryItem(name: "limit", value: String(limit)),
             URLQueryItem(name: "page", value: String(page)),
@@ -248,6 +248,7 @@ final class AuthManager: ObservableObject {
         if let search, !search.isEmpty { q.append(URLQueryItem(name: "search", value: search)) }
         q += filters
         var items: [Media] = try await get("/api/\(kind.path)", query: q)
+        if !withPosters { return items }
         let posters = await fetchPosters(ids: items.map(\.id), kind: kind)
         for i in items.indices { items[i].posterURLs = posters[items[i].id] }
         return items
