@@ -9,6 +9,9 @@ enum DiskCache {
         return dir
     }()
 
+    /// Записи и чтения идут через одну очередь: запись не блокирует экран, а чтение всегда видит последнюю запись.
+    private static let queue = DispatchQueue(label: "diskcache", qos: .utility)
+
     private static func file(_ key: String) -> URL {
         let safe = key.map { $0.isLetter || $0.isNumber || $0 == "-" ? String($0) : "_" }.joined()
         return folder.appendingPathComponent(safe + ".json")
@@ -16,25 +19,30 @@ enum DiskCache {
 
     static func save<T: Encodable>(_ value: T, key: String) {
         guard let data = try? JSONEncoder().encode(value) else { return }
-        try? data.write(to: file(key), options: .atomic)
+        let url = file(key)
+        queue.async { try? data.write(to: url, options: .atomic) }
     }
 
     static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
-        guard let data = try? Data(contentsOf: file(key)) else { return nil }
+        let url = file(key)
+        guard let data = queue.sync(execute: { try? Data(contentsOf: url) }) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
 
     /// Сколько секунд назад сохранены данные (nil, если их нет).
     static func age(key: String) -> TimeInterval? {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: file(key).path),
+        let path = file(key).path
+        guard let attrs = queue.sync(execute: { try? FileManager.default.attributesOfItem(atPath: path) }),
               let date = attrs[.modificationDate] as? Date else { return nil }
         return Date().timeIntervalSince(date)
     }
 
     /// Удаляет все сохранённые данные (при выходе из аккаунта).
     static func clear() {
-        try? FileManager.default.removeItem(at: folder)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        queue.sync {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
     }
 
     /// Ключ с номером пользователя: у каждого аккаунта свои списки.

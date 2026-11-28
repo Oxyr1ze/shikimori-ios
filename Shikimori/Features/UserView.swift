@@ -43,11 +43,6 @@ final class UserModel: ObservableObject {
         if !h.isEmpty { history = h; DiskCache.save(h, key: key("history")) }
     }
 
-    private func setComments(_ list: [Comment]) {
-        comments = list
-        for c in list { commentBlocks[c.id] = c.makeBlocks() }
-    }
-
     private func apply(_ i: UserProfileInfo) {
         info = i
         if let html = i.aboutHtml, !html.isEmpty {

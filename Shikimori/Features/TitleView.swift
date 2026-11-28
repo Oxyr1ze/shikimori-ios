@@ -545,17 +545,6 @@ struct TitleView: View {
         }
     }
 
-    private func datesText(_ d: MediaDetail) -> String? {
-        let from = (d.airedOn ?? "").isEmpty ? nil : ruDate(d.airedOn ?? "")
-        let to = (d.releasedOn ?? "").isEmpty ? nil : ruDate(d.releasedOn ?? "")
-        switch (from, to) {
-        case let (f?, t?): return f == t ? f : "с \(f) по \(t)"
-        case let (f?, nil): return "с \(f)"
-        case let (nil, t?): return "по \(t)"
-        default: return nil
-        }
-    }
-
     private func nextEpisodeText(_ iso: String) -> String? {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

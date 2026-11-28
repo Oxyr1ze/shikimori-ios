@@ -5,8 +5,10 @@ struct ShikimoriApp: App {
     @StateObject private var auth = AuthManager.shared
 
     init() {
-        // Больше места под картинки: постеры остаются на телефоне и открываются без интернета.
-        URLCache.shared = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 600 * 1024 * 1024)
+        // Общий сетевой кэш (ответы сайта, смайлики). Постеры хранятся отдельно в ImageCache.
+        URLCache.shared = URLCache(memoryCapacity: 32 * 1024 * 1024, diskCapacity: 200 * 1024 * 1024)
+        // Лишние старые картинки удаляются в фоне, чтобы приложение не разрасталось
+        Task.detached(priority: .utility) { ImageCache.trimDisk() }
     }
 
     var body: some Scene {

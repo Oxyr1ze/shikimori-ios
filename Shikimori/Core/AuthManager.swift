@@ -315,10 +315,6 @@ final class AuthManager: ObservableObject {
         try await get("/api/people/\(id)")
     }
 
-    func userStats() async -> UserStats? {
-        await userProfile()?.stats
-    }
-
     /// Профиль пользователя (свой или чужой, если указан id).
     func userProfile(id: Int? = nil) async -> UserProfileInfo? {
         guard let uid = id ?? user?.id else { return nil }
@@ -409,19 +405,6 @@ final class AuthManager: ObservableObject {
         let posters = await fetchPosters(ids: items.map(\.id), kind: ref.kind)
         for i in items.indices { items[i].posterURLs = posters[items[i].id] }
         return items
-    }
-
-    /// Настоящие постеры через GraphQL. При любой ошибке просто возвращаем пусто: тогда используются адреса из REST.
-    /// Те же номера, но в порядке популярности на сайте (самые популярные первыми). Не больше 50 за раз.
-    func popularityOrder(kind: MediaKind, ids: [Int]) async -> [Int] {
-        guard !ids.isEmpty else { return [] }
-        let q = [
-            URLQueryItem(name: "ids", value: ids.prefix(50).map(String.init).joined(separator: ",")),
-            URLQueryItem(name: "order", value: "popularity"),
-            URLQueryItem(name: "limit", value: "50")
-        ]
-        let list: [Media]? = try? await get("/api/\(kind.path)", query: q)
-        return list?.map(\.id) ?? []
     }
 
     func fetchPosters(ids: [Int], kind: MediaKind) async -> [Int: PosterURLs] {

@@ -6,8 +6,48 @@ enum ImageCache {
     private static let memory: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.countLimit = 400
+        // Ограничение по размеру в памяти (≈4 байта на пиксель): иначе сотни крупных картинок занимают сотни мегабайт
+        c.totalCostLimit = 150 * 1024 * 1024
         return c
     }()
+
+    /// Отдельная сессия без собственного кэша: картинки уже хранятся в ImageCache, второй копии в URLCache не нужно.
+    private static let session: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: cfg)
+    }()
+
+    private static func store(_ img: UIImage, _ key: NSString) {
+        let cost = Int(img.size.width * img.scale * img.size.height * img.scale * 4)
+        memory.setObject(img, forKey: key, cost: cost)
+    }
+
+    /// Картинка из памяти без обращения к диску (чтобы показать сразу, без мигания).
+    static func inMemory(_ url: URL, maxPixel: CGFloat?) -> UIImage? {
+        memory.object(forKey: memKey(url, maxPixel))
+    }
+
+    /// Старые файлы удаляются, если папка картинок выросла больше лимита (вызывается при запуске в фоне).
+    static func trimDisk(maxBytes: Int = 500 * 1024 * 1024) {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        guard let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else { return }
+        var entries: [(url: URL, size: Int, date: Date)] = files.compactMap { u -> (url: URL, size: Int, date: Date)? in
+            let v = try? u.resourceValues(forKeys: Set(keys))
+            guard let size = v?.fileSize else { return nil }
+            return (u, size, v?.contentModificationDate ?? .distantPast)
+        }
+        var total = entries.reduce(0) { $0 + $1.size }
+        guard total > maxBytes else { return }
+        entries.sort { $0.date < $1.date }
+        for e in entries {
+            if total <= maxBytes * 3 / 4 { break }
+            try? fm.removeItem(at: e.url)
+            total -= e.size
+        }
+    }
 
     private static let folder: URL = {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -44,13 +84,8 @@ enum ImageCache {
         let key = memKey(url, maxPixel)
         if let m = memory.object(forKey: key) { return m }
         guard let data = try? Data(contentsOf: file(url)), let img = decode(data, maxPixel: maxPixel) else { return nil }
-        memory.setObject(img, forKey: key)
+        store(img, key)
         return img
-    }
-
-    /// Картинка из памяти без обращения к диску (чтобы показать сразу, без мигания).
-    static func inMemory(_ url: URL, maxPixel: CGFloat?) -> UIImage? {
-        memory.object(forKey: memKey(url, maxPixel))
     }
 
     static func fetch(_ original: URL, maxPixel: CGFloat? = nil) async -> UIImage? {
@@ -76,7 +111,7 @@ enum ImageCache {
                 req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
                 req.setValue(ShikiConfig.host + "/", forHTTPHeaderField: "Referer")
             }
-            if let (data, resp) = try? await URLSession.shared.data(for: req) {
+            if let (data, resp) = try? await session.data(for: req) {
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 if code == 200 { loaded = data; break }
                 if code == 404 { break }
@@ -88,7 +123,7 @@ enum ImageCache {
         let img = await Task.detached(priority: .userInitiated) { decode(data, maxPixel: maxPixel) }.value
         guard let img else { return nil }
         try? data.write(to: file(url), options: .atomic)
-        memory.setObject(img, forKey: memKey(url, maxPixel))
+        store(img, memKey(url, maxPixel))
         return img
     }
 }
@@ -105,8 +140,8 @@ struct RemoteImage: View {
 
     var body: some View {
         Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+            if let shown = image ?? urls.first.flatMap({ ImageCache.inMemory($0, maxPixel: maxPixel) }) {
+                Image(uiImage: shown).resizable().scaledToFill()
             } else if failed, let placeholder {
                 ImagePlaceholder(symbol: placeholder)
             } else {

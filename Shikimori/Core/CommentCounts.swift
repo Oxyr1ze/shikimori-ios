@@ -68,19 +68,6 @@ struct CountedCommentsLabel: View {
     }
 }
 
-/// Только число (для маленькой кнопки со значком на странице тайтла).
-struct CommentsCountText: View {
-    let topicID: Int
-    @State private var count: String?
-
-    var body: some View {
-        Group {
-            if let count { Text(count).font(.subheadline.weight(.semibold)) }
-        }
-        .task(id: topicID) { count = await CommentCounts.shared.text(topicID: topicID) }
-    }
-}
-
 /// Названия коллекций: у темы-коллекции сайт в API отдаёт только «Обсуждение коллекции», настоящее имя берём со страницы коллекции.
 final class CollectionNames: ObservableObject, @unchecked Sendable {
     static let shared = CollectionNames()
