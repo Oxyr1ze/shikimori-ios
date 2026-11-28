@@ -108,7 +108,7 @@ final class PagedMedia: ObservableObject {
         do {
             var result = try await AuthManager.shared.media(
                 kind: spec.kind, order: spec.order, status: spec.status, filters: spec.filters,
-                page: reset ? 1 : page, limit: pageSize, withPosters: false)
+                page: reset ? 1 : page, limit: pageSize)
             guard gen == generation else { return }
             // Постеры, которые уже были у этих тайтлов, не теряем, если свежий ответ их не принёс
             var known: [Int: PosterURLs] = [:]
@@ -178,7 +178,17 @@ struct PagedRibbon: View {
         }
     }
 
+    /// Пустой список (например, нет анонсов) и без ошибки: блок не показываем.
+    private var isEmptyResult: Bool { model.loadedOnce && !model.loading && model.items.isEmpty && model.error == nil }
+
     var body: some View {
+        Group {
+            if isEmptyResult { Color.clear.frame(height: 0) } else { content }
+        }
+        .task { await model.start() }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             NavigationLink {
                 destination
@@ -199,7 +209,7 @@ struct PagedRibbon: View {
             .buttonStyle(.plain)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(model.items) { item in
                         NavigationLink {
                             TitleView(ref: MediaRef(id: item.id, kind: model.kind))
@@ -225,14 +235,13 @@ struct PagedRibbon: View {
                     .padding(.horizontal, 20)
             }
         }
-        .task { await model.start() }
     }
 }
 
 /// Сетка тайтлов с подгрузкой при прокрутке.
 struct MediaGrid: View {
     @ObservedObject var source: PagedMedia
-    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    private let columns = [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)]
 
     var body: some View {
         ScrollView {

@@ -49,8 +49,6 @@ struct HomeView: View {
         let next = AnimeSeason.next()
         let tvKinds = URLQueryItem(name: "kind", value: "tv,movie,ova,ona")
 
-        TodayRibbon()
-
         PagedRibbon(
             title: "Сейчас выходит",
             subtitle: "Онгоинги",
