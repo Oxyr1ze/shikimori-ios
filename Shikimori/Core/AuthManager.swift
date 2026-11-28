@@ -312,6 +312,36 @@ final class AuthManager: ObservableObject {
         try await get("/api/characters/\(id)")
     }
 
+    /// Добавить или убрать избранное (linkedType: Anime, Manga, Ranobe, Character, Person; kind только для людей).
+    /// Возвращает понятный текст ошибки или nil, если всё прошло.
+    func setFavourite(_ on: Bool, linkedType: String, id: Int, kind: String? = nil) async -> String? {
+        var path = "/api/favorites/\(linkedType)/\(id)"
+        var query: [URLQueryItem] = []
+        if let kind {
+            if on { path += "/\(kind)" } else { query = [URLQueryItem(name: "kind", value: kind)] }
+        }
+        do {
+            _ = try await send(on ? "POST" : "DELETE", path, query: query)
+            return nil
+        } catch ShikiError.http(let code, let body) {
+            if code == 401 || code == 403 {
+                return "Сайт не разрешил приложению менять избранное. Если это повторится, напишите разработчику."
+            }
+            if code == 422 {
+                if let data = body.data(using: .utf8),
+                   let list = try? JSONSerialization.jsonObject(with: data) as? [String], let first = list.first {
+                    return first
+                }
+                return "Достигнут предел избранного."
+            }
+            return "Не удалось изменить избранное (ошибка \(code))."
+        } catch is CancellationError {
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     func person(id: Int) async throws -> PersonDetail {
         try await get("/api/people/\(id)")
     }

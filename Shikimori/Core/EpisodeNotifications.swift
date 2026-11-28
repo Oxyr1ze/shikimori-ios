@@ -9,6 +9,27 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .list, .sound])
     }
+
+    /// Нажатие на уведомление: открываем страницу тайтла.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let id = response.notification.request.content.userInfo["animeID"] as? Int {
+            Task { @MainActor in NotificationRouter.shared.pending = OpenTitle(ref: MediaRef(id: id, kind: .anime)) }
+        }
+        completionHandler()
+    }
+}
+
+/// Тайтл, который нужно открыть после нажатия на уведомление.
+struct OpenTitle: Identifiable {
+    let ref: MediaRef
+    var id: Int { ref.id }
+}
+
+@MainActor
+final class NotificationRouter: ObservableObject {
+    static let shared = NotificationRouter()
+    @Published var pending: OpenTitle?
 }
 
 /// Серия, о выходе которой напомнит приложение.

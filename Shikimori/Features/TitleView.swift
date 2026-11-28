@@ -207,6 +207,15 @@ struct TitleView: View {
         .background(AppBackground())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            if let d = model.detail {
+                ToolbarItem(placement: .topBarTrailing) {
+                    FavouriteButton(
+                        linkedType: ref.kind == .anime ? "Anime" : (ref.kind == .manga ? "Manga" : "Ranobe"),
+                        id: ref.id, initial: d.favoured?.value)
+                }
+            }
+        }
         .task { await model.load(ref) }
         .fullScreenCover(item: $viewer) { ImageViewer(images: $0.images, index: $0.index) }
         .fullScreenCover(item: $playing) { v in

@@ -211,6 +211,23 @@ func staffPriority(_ role: String) -> Int {
 }
 
 /// Дата, которую сайт может прислать строкой или объектом {year, month, day}; неполная тоже подходит.
+/// Логическое значение, которое терпимо читается из true/false, 0/1 и строк.
+struct LooseBool: Codable, Hashable {
+    var value: Bool
+    init(_ v: Bool) { value = v }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let b = try? c.decode(Bool.self) { value = b }
+        else if let i = try? c.decode(Int.self) { value = i != 0 }
+        else if let s = try? c.decode(String.self) { value = (s == "true" || s == "1") }
+        else { value = false }
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(value)
+    }
+}
+
 struct LooseDate: Codable, Hashable {
     var year: Int?
     var month: Int?
@@ -302,6 +319,7 @@ struct MediaDetail: Codable, Identifiable {
     var description: String?
     var genres: [Genre]?
     var userRate: UserRate?
+    var favoured: LooseBool?
     var posterURLs: PosterURLs?
 
     var title: String {
@@ -613,6 +631,7 @@ struct CharacterDetail: Codable {
     var animes: [Media]?
     var mangas: [Media]?
     var topicId: Int?
+    var favoured: LooseBool?
 
     var title: String {
         if let r = russian, !r.isEmpty { return r }
@@ -651,6 +670,13 @@ struct PersonDetail: Codable {
     var deceasedOn: LooseDate?
     var website: String?
     var groupedRoles: LossyArray<RoleCount>?
+    var personFavoured: LooseBool?
+    var producer: LooseBool?
+    var producerFavoured: LooseBool?
+    var mangaka: LooseBool?
+    var mangakaFavoured: LooseBool?
+    var seyu: LooseBool?
+    var seyuFavoured: LooseBool?
 
     var title: String {
         if let r = russian, !r.isEmpty { return r }

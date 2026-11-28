@@ -44,6 +44,7 @@ struct RootView: View {
 
 struct MainTabs: View {
     @ObservedObject private var rates = RateStore.shared
+    @ObservedObject private var router = NotificationRouter.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -58,6 +59,18 @@ struct MainTabs: View {
             RateStore.shared.restore()
             await RateStore.shared.refresh()
             await EpisodeNotifications.shared.reschedule()
+        }
+        // нажатие на уведомление о серии открывает страницу тайтла поверх приложения
+        .sheet(item: $router.pending) { open in
+            NavigationStack {
+                TitleView(ref: open.ref)
+                    .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { router.pending = nil } label: { Image(systemName: "xmark") }
+                        }
+                    }
+            }
         }
         // списки изменились (например, тайтл добавлен в «Смотрю»): напоминания пересчитываются
         .onChange(of: rates.statuses) { _, _ in EpisodeNotifications.shared.rescheduleSoon() }
