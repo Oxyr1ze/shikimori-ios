@@ -227,3 +227,6 @@
 
 ## Сборка 0.4.31
 - 0.4.30 принята. Календарь (GET /api/calendar, запасной путь GraphQL): полоса дней, сетка по три, фильтр по статусам списка (по RateStore, статусы аниме a-ID), страницы дней листаются TabView, кэш расписания (DiskCache calendar-items-v1). Реализовано, ждёт проверки на iPhone.
+
+## Сборка 0.4.32
+- 0.4.31 принята. Главный экран: порядки order=created_at_desc и ranked, параметры season и kind сверены с animes_controller.rb (ORDERS: id, id_desc, ranked, kind, popularity, name, aired_on, episodes, status, random, ranked_random, ranked_shiki, created_at, created_at_desc; limit до 50). Постраничная загрузка через PagedMedia (признак конца: пришло меньше limit), ленивая колонка. «Новинки на сайте» берут тайтлы по дате добавления в базу сайта: среди них могут быть малоизвестные. Реализовано, ждёт проверки на iPhone.
