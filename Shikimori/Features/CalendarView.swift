@@ -60,7 +60,21 @@ final class CalendarModel: ObservableObject {
         loading = true
         error = nil
         do {
-            let items = try await AuthManager.shared.calendar()
+            var items = try await AuthManager.shared.calendar()
+            // Сайт убирает серию из расписания сразу после выхода. Серии, вышедшие сегодня, берём из сохранённого
+            // расписания и оставляем до конца дня; на следующий день они исчезают.
+            let cal = Calendar.current
+            let today = cal.startOfDay(for: Date())
+            let now = Date()
+            func key(_ i: CalendarItem) -> String { "\(i.anime.id)-\(cal.startOfDay(for: i.date ?? .distantPast).timeIntervalSince1970)" }
+            let fresh = Set(items.map(key))
+            var kept = Set<String>()
+            for old in DiskCache.load([CalendarItem].self, key: cacheKey) ?? [] {
+                guard let d = old.date, d >= today, d < now else { continue }
+                let k = key(old)
+                guard !fresh.contains(k), kept.insert(k).inserted else { continue }
+                items.append(old)
+            }
             build(items)
             DiskCache.save(items, key: cacheKey)
         } catch is CancellationError {
