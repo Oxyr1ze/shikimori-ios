@@ -1,88 +1,79 @@
 import SwiftUI
 
-@MainActor
-final class HomeModel: ObservableObject {
-    @Published var watching: [RateEntry] = []
-    @Published var airing: [Media] = []
-    @Published var popular: [Media] = []
-    @Published var error: String?
-    @Published var loading = false
-
-    func load() async {
-        let api = AuthManager.shared
-        let watchKey = DiskCache.userKey("home-watching")
-        if airing.isEmpty { airing = DiskCache.load([Media].self, key: "home-airing") ?? [] }
-        if popular.isEmpty { popular = DiskCache.load([Media].self, key: "home-popular") ?? [] }
-        if watching.isEmpty { watching = DiskCache.load([RateEntry].self, key: watchKey) ?? [] }
-        loading = true
-        error = nil
-        var failures = 0
-        do {
-            airing = try await api.media(kind: .anime, order: "popularity", status: "ongoing", limit: 12)
-            DiskCache.save(airing, key: "home-airing")
-        } catch is CancellationError { loading = false; return }
-        catch { failures += 1; self.error = error.localizedDescription }
-        do {
-            popular = try await api.media(kind: .anime, order: "popularity", limit: 12)
-            DiskCache.save(popular, key: "home-popular")
-        } catch is CancellationError { loading = false; return }
-        catch { failures += 1; self.error = error.localizedDescription }
-        if let rates = try? await api.animeRates(status: "watching") {
-            watching = rates
-            DiskCache.save(rates, key: watchKey)
-        }
-        if failures == 0 {
-            error = nil
-        } else if !airing.isEmpty || !popular.isEmpty {
-            error = offlineMessage
-        }
-        loading = false
-    }
-}
-
 struct HomeView: View {
-    @StateObject private var model = HomeModel()
+    @State private var randomRef: MediaRef?
+    @State private var refreshID = UUID()
+
+    /// Текущий сезон по месяцу (зима: янв–мар, весна: апр–июн, лето: июл–сен, осень: окт–дек).
+    private static var season: (code: String, title: String) {
+        let cal = Calendar.current
+        let m = cal.component(.month, from: Date())
+        let y = cal.component(.year, from: Date())
+        switch m {
+        case 1...3: return ("winter_\(y)", "зимы \(y)")
+        case 4...6: return ("spring_\(y)", "весны \(y)")
+        case 7...9: return ("summer_\(y)", "лета \(y)")
+        default: return ("fall_\(y)", "осени \(y)")
+        }
+    }
 
     var body: some View {
+        let season = Self.season
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    if !model.watching.isEmpty {
-                        MediaRow(title: "Смотрю", items: model.watching.compactMap(\.anime))
-                    }
-                    MediaRow(title: "Сейчас выходит", items: model.airing)
-                    MediaRow(title: "Популярное", items: model.popular)
-                    if let message = model.error {
-                        ErrorBanner(message: message) { Task { await model.load() } }
-                    }
-                    if model.loading && model.airing.isEmpty {
-                        ProgressView().frame(maxWidth: .infinity)
-                    }
+                // Ленивая колонка: блоки начинают загружаться только когда экран доходит до них
+                LazyVStack(alignment: .leading, spacing: 28) {
+                    HomeShortcuts(randomRef: $randomRef)
+
+                    TodayRibbon()
+
+                    PagedRibbon(
+                        title: "Сейчас выходит",
+                        subtitle: "Все онгоинги, сначала популярные",
+                        model: PagedMedia(order: "popularity", status: "ongoing", cacheKey: "home-ongoing"))
+
+                    PagedRibbon(
+                        title: "Новинки на сайте",
+                        subtitle: "Недавно добавленные тайтлы",
+                        model: PagedMedia(order: "created_at_desc",
+                                          filters: [URLQueryItem(name: "kind", value: "tv,movie,ova,ona")],
+                                          cacheKey: "home-new"))
+
+                    PagedRibbon(
+                        title: "Лучшее \(season.title)",
+                        subtitle: "По оценке пользователей",
+                        model: PagedMedia(order: "ranked",
+                                          filters: [URLQueryItem(name: "season", value: season.code),
+                                                    URLQueryItem(name: "kind", value: "tv,movie,ova,ona")],
+                                          cacheKey: "home-season-best"))
+
+                    PagedRibbon(
+                        title: "Скоро выйдет",
+                        subtitle: "Анонсы, сначала ожидаемые",
+                        model: PagedMedia(order: "popularity", status: "anons", cacheKey: "home-anons"))
+
+                    NewsPreview()
+
+                    PagedRibbon(
+                        title: "Новая манга",
+                        subtitle: "Недавно добавленная на сайт",
+                        model: PagedMedia(kind: .manga, order: "created_at_desc",
+                                          filters: [URLQueryItem(name: "kind", value: "manga,manhwa,manhua")],
+                                          cacheKey: "home-new-manga"))
                 }
                 .padding(.vertical, 12)
                 .padding(.bottom, 100)
+                .id(refreshID)
             }
             .background(AppBackground())
             .navigationTitle("Shikimori")
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    NavigationLink {
-                        ForumView()
-                    } label: {
-                        Image(systemName: "newspaper")
-                    }
-                    .accessibilityLabel("Новости и форум")
-                    NavigationLink {
-                        CalendarView()
-                    } label: {
-                        Image(systemName: "calendar")
-                    }
-                    .accessibilityLabel("Календарь")
-                }
-            }
             .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
-            .task { await model.load() }
-            .refreshable { await model.load() }
+            .navigationDestination(item: $randomRef) { TitleView(ref: $0) }
+            .refreshable {
+                // потянули вниз: блоки создаются заново и загружаются свежими
+                refreshID = UUID()
+                try? await Task.sleep(nanoseconds: 600_000_000)
+            }
         }
     }
 }
