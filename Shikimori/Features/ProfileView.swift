@@ -41,6 +41,14 @@ private struct OwnProfileBody: View {
             VStack(spacing: 18) {
                 UserContent(model: model)
 
+                NavigationLink {
+                    NotificationSettingsView()
+                } label: {
+                    Label("Уведомления о сериях", systemImage: "bell.badge").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+
                 Button { showDiagnostics = true } label: {
                     Label("Диагностика API", systemImage: "stethoscope").frame(maxWidth: .infinity)
                 }

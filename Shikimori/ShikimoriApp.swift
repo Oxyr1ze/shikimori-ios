@@ -1,10 +1,12 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct ShikimoriApp: App {
     @StateObject private var auth = AuthManager.shared
 
     init() {
+        UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
         // Общий сетевой кэш (ответы сайта, смайлики). Постеры хранятся отдельно в ImageCache.
         URLCache.shared = URLCache(memoryCapacity: 32 * 1024 * 1024, diskCapacity: 200 * 1024 * 1024)
         // Лишние старые картинки удаляются в фоне, чтобы приложение не разрасталось
@@ -41,6 +43,9 @@ struct RootView: View {
 }
 
 struct MainTabs: View {
+    @ObservedObject private var rates = RateStore.shared
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         TabView {
             Tab("Главная", systemImage: "house.fill") { HomeView() }
@@ -52,6 +57,13 @@ struct MainTabs: View {
         .task {
             RateStore.shared.restore()
             await RateStore.shared.refresh()
+            await EpisodeNotifications.shared.reschedule()
+        }
+        // списки изменились (например, тайтл добавлен в «Смотрю»): напоминания пересчитываются
+        .onChange(of: rates.statuses) { _, _ in EpisodeNotifications.shared.rescheduleSoon() }
+        // вернулись в приложение: расписание обновляется (не чаще раза в 10 минут)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await EpisodeNotifications.shared.reschedule() } }
         }
     }
 }

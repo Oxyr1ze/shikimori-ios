@@ -88,6 +88,7 @@ final class CalendarModel: ObservableObject {
 struct CalendarView: View {
     @StateObject private var model = CalendarModel()
     @ObservedObject private var rates = RateStore.shared
+    @ObservedObject private var notif = EpisodeNotifications.shared
     @AppStorage("calendar.filter") private var filterRaw = CalendarFilter.all.rawValue
     @State private var selected = Calendar.current.startOfDay(for: Date())
 
@@ -155,6 +156,13 @@ struct CalendarView: View {
         .navigationTitle("Календарь")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    NotificationSettingsView()
+                } label: {
+                    Image(systemName: notif.enabled ? "bell.fill" : "bell")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Показывать", selection: $filterRaw) {

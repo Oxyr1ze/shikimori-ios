@@ -116,6 +116,7 @@ final class AuthManager: ObservableObject {
         Keychain.set("", for: "refresh_token")
         user = nil
         DiskCache.clear()
+        EpisodeNotifications.shared.clearAll()
     }
 
     private func tokenRequest(_ fields: [String: String]) async throws -> Bool {
