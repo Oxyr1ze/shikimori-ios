@@ -203,7 +203,7 @@ struct TitleCard: View {
             }
             Text(media.title)
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2)
                 .multilineTextAlignment(.leading)
             if let role, !role.isEmpty {
                 Text(role).font(.caption).foregroundStyle(Theme.accent).lineLimit(2).multilineTextAlignment(.leading)

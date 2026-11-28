@@ -7,6 +7,8 @@ struct MediaSpec {
     var status: String? = nil
     var filters: [URLQueryItem] = []
     var cacheKey: String? = nil
+    /// Если по основным условиям ничего нет: повторить без статуса с этими фильтрами.
+    var altFilters: [URLQueryItem]? = nil
 }
 
 /// Сезоны выхода аниме. Зима: янв–мар, весна: апр–июн, лето: июл–сен, осень: окт–дек.
@@ -110,6 +112,13 @@ final class PagedMedia: ObservableObject {
                 kind: spec.kind, order: spec.order, status: spec.status, filters: spec.filters,
                 page: reset ? 1 : page, limit: pageSize)
             guard gen == generation else { return }
+            if reset, result.isEmpty, let alt = spec.altFilters {
+                spec.status = nil
+                spec.filters = alt
+                spec.altFilters = nil
+                await fetch(reset: true, attempt: attempt)
+                return
+            }
             // Постеры, которые уже были у этих тайтлов, не теряем, если свежий ответ их не принёс
             var known: [Int: PosterURLs] = [:]
             for m in items { if let p = m.posterURLs { known[m.id] = p } }

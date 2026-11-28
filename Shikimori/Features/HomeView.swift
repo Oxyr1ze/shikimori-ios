@@ -96,7 +96,8 @@ struct HomeView: View {
         PagedRibbon(
             title: "Скоро выйдет",
             subtitle: "Анонсы",
-            spec: MediaSpec(kind: kind, order: "popularity", status: "anons", cacheKey: "home-\(tag)-anons"))
+            spec: MediaSpec(kind: kind, order: "popularity", status: "anons", cacheKey: "home-\(tag)-anons",
+                            altFilters: [URLQueryItem(name: "season", value: "\(AnimeSeason.next().year)")]))
 
         PagedRibbon(
             title: "Новинки на сайте",

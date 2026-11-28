@@ -60,14 +60,19 @@ final class CalendarModel: ObservableObject {
         do {
             var items = try await AuthManager.shared.calendar()
             // Сайт убирает серию из расписания сразу после выхода (дата сдвигается на неделю вперёд).
-            // Поэтому вышедшие сегодня серии берём из сохранённого расписания и оставляем до конца дня.
+            // Поэтому вышедшие серии за последние 7 дней берём из сохранённого расписания.
             let cal = Calendar.current
             let today = cal.startOfDay(for: Date())
             let now = Date()
-            let freshToday = Set(items.filter { ($0.date.map { cal.isDate($0, inSameDayAs: today) }) ?? false }.map { $0.anime.id })
+            let weekAgo = cal.date(byAdding: .day, value: -7, to: today) ?? today
+            func dayKey(_ i: CalendarItem) -> String { "\(i.anime.id)-\(Int((i.date ?? .distantPast).timeIntervalSince1970 / 86400))" }
+            let fresh = Set(items.map(dayKey))
             let saved = DiskCache.load([CalendarItem].self, key: cacheKey) ?? []
+            var kept = Set<String>()
             for old in saved {
-                guard let d = old.date, d >= today, d < now, !freshToday.contains(old.anime.id) else { continue }
+                guard let d = old.date, d >= weekAgo, d < now else { continue }
+                let k = dayKey(old)
+                guard !fresh.contains(k), kept.insert(k).inserted else { continue }
                 items.append(old)
             }
             build(items)
