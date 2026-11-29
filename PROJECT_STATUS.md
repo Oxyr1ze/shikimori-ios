@@ -272,3 +272,6 @@
 
 ## Сборка 0.6.0
 - 0.5.5 принята, пользователь выбрал синий акцент и попросил выбор цвета и иконки в настройках. Реализовано: AppearanceStore (@Observable, ключ app.accent), Theme.accent теперь вычисляемый, пять комплектов иконок (AppIcon и AppIcon-pink, -indigo, -coral, -red; ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES, INCLUDE_ALL_APPICON_ASSETS), смена через UIApplication.setAlternateIconName. Заменяет решение «красный акцент» из дизайна 0.1.1. Ждёт проверки на iPhone: смена цвета без перезапуска, смена иконки (в сторонних установщиках может не работать).
+
+## Сборка 0.6.1
+- 0.6.0: смена иконки в стороннем установщике не работает. Убраны выбор иконки и выбор акцентного цвета: удалены AppearanceStore и AccentOption (Theme.accent снова константа, синий 0x007AFF / 0x0A84FF), альтернативные иконки и IconPreview-наборы, настройки ALTERNATE_APPICON_NAMES и INCLUDE_ALL_APPICON_ASSETS. Оставлена одна иконка AppIcon («シ» на синем градиенте). Запрос поставить на иконку логотип Shikimori не выполнен: логотип сайта воспроизводить не будем; иконка остаётся собственной. Ждёт проверки на iPhone.

@@ -8,13 +8,6 @@ struct SettingsView: View {
     @State private var confirmClear = false
     @State private var cleared = false
     @State private var showDiagnostics = false
-    @State private var iconID = SettingsView.currentIconID()
-    @State private var iconError: String?
-
-    private static func currentIconID() -> String {
-        guard let name = UIApplication.shared.alternateIconName, name.hasPrefix("AppIcon-") else { return "blue" }
-        return String(name.dropFirst("AppIcon-".count))
-    }
 
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -39,56 +32,6 @@ struct SettingsView: View {
                             Text("Тёмная").tag(2)
                         }
                         .pickerStyle(.segmented)
-
-                        Text("Акцентный цвет").font(.subheadline.weight(.semibold))
-                        HStack(spacing: 0) {
-                            ForEach(AccentOption.all) { option in
-                                let selected = AppearanceStore.shared.accentID == option.id
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.2)) { AppearanceStore.shared.setAccent(option.id) }
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        Circle()
-                                            .fill(option.color)
-                                            .frame(width: 38, height: 38)
-                                            .overlay {
-                                                if selected {
-                                                    Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(.white)
-                                                }
-                                            }
-                                            .overlay(Circle().strokeBorder(Color.primary.opacity(selected ? 0.55 : 0), lineWidth: 2).padding(-4))
-                                        Text(option.title).font(.caption2).foregroundStyle(selected ? Color.primary : Color.secondary)
-                                            .lineLimit(1).minimumScaleFactor(0.7)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(option.title)
-                            }
-                        }
-
-                        Text("Иконка приложения").font(.subheadline.weight(.semibold))
-                        HStack(spacing: 0) {
-                            ForEach(AccentOption.all) { option in
-                                let selected = iconID == option.id
-                                Button {
-                                    Task { await setIcon(option.id) }
-                                } label: {
-                                    Image("IconPreview-\(option.id)")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 52, height: 52)
-                                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(Theme.accent.opacity(selected ? 1 : 0), lineWidth: 3).padding(-4))
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Иконка: \(option.title)")
-                            }
-                        }
-                        if let iconError {
-                            Text(iconError).font(.footnote).foregroundStyle(.orange)
-                        }
                     }
                 }
 
@@ -163,17 +106,6 @@ struct SettingsView: View {
             }
         }
         .sheet(isPresented: $showDiagnostics) { ApiCheckView() }
-    }
-
-    private func setIcon(_ id: String) async {
-        guard id != iconID else { return }
-        iconError = nil
-        do {
-            try await UIApplication.shared.setAlternateIconName(id == "blue" ? nil : "AppIcon-\(id)")
-            iconID = id
-        } catch {
-            iconError = "Не удалось сменить иконку. Возможно, приложение запущено через установщик, который это не поддерживает."
-        }
     }
 
     private func refreshSize() async {
