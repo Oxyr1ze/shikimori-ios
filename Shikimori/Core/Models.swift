@@ -118,6 +118,8 @@ struct UserRate: Codable, Hashable {
     var episodes: Int?
     var chapters: Int?
     var volumes: Int?
+    var rewatches: Int?
+    var text: String?
 }
 
 struct Studio: Codable, Hashable {
@@ -362,6 +364,8 @@ struct RateEntry: Codable, Identifiable, Hashable {
     var chapters: Int?
     var anime: Media?
     var manga: Media?
+    var rewatches: Int?
+    var text: String?
     var createdAt: String?
     var updatedAt: String?
     /// Произведение из записи списка (аниме или манга/ранобэ).

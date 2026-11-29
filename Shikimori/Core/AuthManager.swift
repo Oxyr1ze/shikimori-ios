@@ -580,12 +580,14 @@ final class AuthManager: ObservableObject {
     }
 
     @discardableResult
-    func updateRate(id: Int, episodes: Int? = nil, chapters: Int? = nil, status: String? = nil, score: Int? = nil) async throws -> UserRate {
+    func updateRate(id: Int, episodes: Int? = nil, chapters: Int? = nil, status: String? = nil, score: Int? = nil, rewatches: Int? = nil, text: String? = nil) async throws -> UserRate {
         var fields: [String: Any] = [:]
         if let episodes { fields["episodes"] = episodes }
         if let chapters { fields["chapters"] = chapters }
         if let status { fields["status"] = status }
         if let score { fields["score"] = score }
+        if let rewatches { fields["rewatches"] = rewatches }
+        if let text { fields["text"] = text }
         let data = try await send("PATCH", "/api/v2/user_rates/\(id)", json: ["user_rate": fields])
         return try decode(data)
     }

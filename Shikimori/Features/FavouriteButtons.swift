@@ -8,6 +8,7 @@ struct FavouriteButton: View {
 
     @State private var on = false
     @State private var busy = false
+    @State private var taps = 0
     @State private var message: String?
 
     var body: some View {
@@ -19,7 +20,7 @@ struct FavouriteButton: View {
                 .symbolEffect(.bounce, value: on)
         }
         .disabled(busy)
-        .sensoryFeedback(.impact(weight: .light), trigger: on)
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(on ? "Убрать из избранного" : "Добавить в избранное")
         .onChange(of: initial, initial: true) { _, value in
             if !busy { on = value ?? false }
@@ -34,6 +35,7 @@ struct FavouriteButton: View {
     private func toggle() async {
         let target = !on
         on = target
+        taps += 1
         busy = true
         let error = await AuthManager.shared.setFavourite(target, linkedType: linkedType, id: id)
         if let error {
@@ -51,6 +53,7 @@ struct PersonFavouriteMenu: View {
 
     @State private var flags: [String: Bool] = [:]
     @State private var busy = false
+    @State private var taps = 0
     @State private var message: String?
 
     private struct Option: Identifiable {
@@ -88,7 +91,7 @@ struct PersonFavouriteMenu: View {
                 .foregroundStyle(anyOn ? Theme.accent : Color.primary)
         }
         .disabled(busy || detail == nil)
-        .sensoryFeedback(.impact(weight: .light), trigger: anyOn)
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .onChange(of: detail?.id, initial: true) { _, _ in read(detail) }
         .alert("Избранное", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("Понятно", role: .cancel) {}
@@ -109,6 +112,7 @@ struct PersonFavouriteMenu: View {
 
     private func toggle(_ option: PersonFavouriteMenu.Option) async {
         let target = !(flags[option.kind] ?? false)
+        taps += 1
         busy = true
         let error = await AuthManager.shared.setFavourite(target, linkedType: "Person", id: id, kind: option.kind)
         if let error {

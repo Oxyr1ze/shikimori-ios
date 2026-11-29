@@ -123,6 +123,7 @@ final class ListsModel: ObservableObject {
 struct ListsView: View {
     @StateObject private var model = ListsModel()
     @State private var search = ""
+    @State private var filter = ListFilter()
     // Выбор сортировки сохраняется и после закрытия приложения
     @AppStorage("lists.sort") private var sortRaw = ListSort.added.rawValue
     @AppStorage("lists.descending") private var descending = true
@@ -130,6 +131,7 @@ struct ListsView: View {
 
     private var shown: [RateEntry] {
         var list = model.entries.filter { $0.media != nil }
+        list = list.filter { filter.matches($0) }
         let q = search.trimmingCharacters(in: .whitespaces)
         if !q.isEmpty {
             list = list.filter {
@@ -167,7 +169,14 @@ struct ListsView: View {
 
                     statusTabs
 
-                    if let total = model.total, search.isEmpty {
+                    if filter.isActive {
+                        HStack {
+                            Text("Показано \(shown.count) из \(model.entries.count)").font(.footnote).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Сбросить фильтр") { filter = ListFilter() }
+                                .font(.footnote.weight(.semibold))
+                        }
+                    } else if let total = model.total, search.isEmpty {
                         HStack {
                             Text("Всего в разделе: \(total)").font(.footnote).foregroundStyle(.secondary)
                             Spacer()
@@ -214,11 +223,51 @@ struct ListsView: View {
                     }
                     .accessibilityLabel("Сортировка")
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    filterMenu
+                }
             }
             .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
             .task(id: "\(model.kind.rawValue)-\(model.status.rawValue)") { await model.load() }
+            .onChange(of: model.kind) { _, _ in filter = ListFilter() }
             .refreshable { await model.forceReload() }
         }
+    }
+
+    // MARK: Фильтр
+
+    private var filterMenu: some View {
+        let kinds = Array(Set(model.entries.compactMap { $0.media?.kind })).sorted { kindTitle($0) < kindTitle($1) }
+        let years = Array(Set(model.entries.compactMap { $0.media?.yearText })).sorted(by: >)
+        return Menu {
+            Menu("Тип") {
+                Picker("Тип", selection: $filter.kind) {
+                    Text("Все").tag(String?.none)
+                    ForEach(kinds, id: \.self) { Text(kindTitle($0)).tag(String?.some($0)) }
+                }
+            }
+            Menu("Год выхода") {
+                Picker("Год выхода", selection: $filter.year) {
+                    Text("Все").tag(String?.none)
+                    ForEach(years, id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+            }
+            Menu("Моя оценка") {
+                Picker("Моя оценка", selection: $filter.scored) {
+                    Text("Любая").tag(0)
+                    Text("Есть оценка").tag(1)
+                    Text("Без оценки").tag(2)
+                }
+            }
+            Toggle("Только с заметкой", isOn: $filter.notesOnly)
+            if filter.isActive {
+                Divider()
+                Button("Сбросить фильтр", role: .destructive) { filter = ListFilter() }
+            }
+        } label: {
+            Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        }
+        .accessibilityLabel("Фильтр")
     }
 
     // MARK: Вкладки статусов (названия как на сайте, у манги свои)
@@ -284,6 +333,16 @@ struct ListsView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 0)
+                            if let r = entry.rewatches, r > 0 {
+                                Label("\(r)", systemImage: "arrow.2.circlepath")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            if let t = entry.text, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Image(systemName: "note.text")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                             if let sc = entry.score, sc > 0 {
                                 Label("\(sc)", systemImage: "star.fill")
                                     .font(.caption.weight(.bold))

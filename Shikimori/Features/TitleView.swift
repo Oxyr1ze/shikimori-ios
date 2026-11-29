@@ -138,6 +138,17 @@ final class TitleModel: ObservableObject {
         }
     }
 
+    func changeRewatches(by delta: Int) async {
+        guard let rate = detail?.userRate else { return }
+        let next = max(0, (rate.rewatches ?? 0) + delta)
+        await run { detail?.userRate = try await AuthManager.shared.updateRate(id: rate.id, rewatches: next) }
+    }
+
+    func setNote(_ text: String) async {
+        guard let rate = detail?.userRate else { return }
+        await run { detail?.userRate = try await AuthManager.shared.updateRate(id: rate.id, text: text) }
+    }
+
     func setScore(_ score: Int) async {
         guard let rate = detail?.userRate else { return }
         await run { detail?.userRate = try await AuthManager.shared.updateRate(id: rate.id, score: score) }
@@ -184,6 +195,8 @@ struct TitleView: View {
     @State private var viewer: ViewerState?
     @State private var playing: VideoItem?
     @State private var scrollY: CGFloat = 0
+    @State private var editingNote = false
+    @State private var noteDraft = ""
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -217,6 +230,9 @@ struct TitleView: View {
             }
         }
         .task { await model.load(ref) }
+        .sheet(isPresented: $editingNote) {
+            NoteEditor(text: $noteDraft) { text in Task { await model.setNote(text) } }
+        }
         .fullScreenCover(item: $viewer) { ImageViewer(images: $0.images, index: $0.index) }
         .fullScreenCover(item: $playing) { v in
             if let player = v.playerURL, let link = v.pageURL ?? v.playerURL {
@@ -429,6 +445,36 @@ struct TitleView: View {
                         }
                         .buttonStyle(.glass)
                     }
+                    HStack {
+                        Text(ref.kind == .anime ? "Пересмотры" : "Перечитывания").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        stepButton("minus", label: "Меньше") { await model.changeRewatches(by: -1) }
+                        Text("\(rate.rewatches ?? 0)")
+                            .font(.headline.weight(.heavy))
+                            .frame(minWidth: 64)
+                        stepButton("plus", label: "Больше") { await model.changeRewatches(by: 1) }
+                    }
+                    Button {
+                        noteDraft = rate.text ?? ""
+                        editingNote = true
+                    } label: {
+                        let note = (rate.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "note.text").foregroundStyle(Theme.accent)
+                            Text(note.isEmpty ? "Добавить заметку" : note)
+                                .font(.subheadline)
+                                .foregroundStyle(note.isEmpty ? .secondary : .primary)
+                                .lineLimit(3)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(14)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
