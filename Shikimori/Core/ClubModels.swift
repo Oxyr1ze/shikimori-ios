@@ -146,3 +146,53 @@ extension AuthManager {
         try await get("/api/users/\(id)/clubs")
     }
 }
+
+/// Страница клуба (раздел «Страницы» на сайте). В API их нет, список берётся из HTML страницы клуба.
+struct ClubPageLink: Identifiable, Hashable {
+    let pageID: Int
+    let title: String
+    var id: Int { pageID }
+    func url(clubID: Int) -> URL { URL(string: "\(ShikiConfig.host)/clubs/\(clubID)/pages/\(pageID)") ?? URL(string: ShikiConfig.host)! }
+}
+
+extension AuthManager {
+    func club(id: Int) async throws -> Club {
+        try await get("/api/clubs/\(id)")
+    }
+
+    /// Топики клуба (раздел «Топики»): темы форума, привязанные к клубу.
+    func clubTopics(id: Int, page: Int, limit: Int) async throws -> [Topic] {
+        let q = [URLQueryItem(name: "forum", value: "clubs"),
+                 URLQueryItem(name: "linked_id", value: String(id)),
+                 URLQueryItem(name: "linked_type", value: "Club"),
+                 URLQueryItem(name: "page", value: String(page)),
+                 URLQueryItem(name: "limit", value: String(limit))]
+        return Array(try await (get("/api/topics", query: q) as [Topic]).prefix(limit))
+    }
+
+    /// Список страниц клуба: ссылки вида /clubs/ID-имя/pages/НОМЕР-имя в меню HTML страницы клуба.
+    func clubPages(id: Int) async -> [ClubPageLink] {
+        guard let url = URL(string: "\(ShikiConfig.host)/clubs/\(id)") else { return [] }
+        var req = URLRequest(url: url, timeoutInterval: 20)
+        req.setValue(ShikiConfig.userAgent, forHTTPHeaderField: "User-Agent")
+        req.setValue("text/html", forHTTPHeaderField: "Accept")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let html = String(data: data, encoding: .utf8),
+              let re = try? NSRegularExpression(pattern: "<a[^>]*href=[\"'][^\"']*/clubs/[^\"'/]+/pages/(\\d+)[^\"']*[\"'][^>]*>(.*?)</a>",
+                                                options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return [] }
+        let ns = html as NSString
+        var seen = Set<Int>()
+        var result: [ClubPageLink] = []
+        for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            guard let pid = Int(ns.substring(with: m.range(at: 1))), seen.insert(pid).inserted else { continue }
+            var title = ns.substring(with: m.range(at: 2)).replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+            for (a, b) in [("&amp;", "&"), ("&quot;", "\""), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] {
+                title = title.replacingOccurrences(of: a, with: b)
+            }
+            title = title.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !title.isEmpty { result.append(ClubPageLink(pageID: pid, title: title)) }
+        }
+        return result
+    }
+}

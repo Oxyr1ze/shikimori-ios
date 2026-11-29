@@ -63,11 +63,14 @@ final class PagedLoader<T: Hashable>: ObservableObject {
 @MainActor
 final class ClubsModel: ObservableObject {
     @Published private(set) var items: [Club] = []
+    @Published private(set) var pinned: [Club] = []
     @Published private(set) var loading = false
     @Published private(set) var hasMore = true
     @Published var error: String?
     private var page = 1
     private var search = ""
+    /// Закреплённые клубы сайта (Clubs::Query::FAVOURED_IDS): на сайте они идут первыми, отдельно от остальных.
+    static let pinnedIDs = [72, 315, 2046, 1093, 811, 4321]
     private var generation = 0
     private let pageSize = 30
 
@@ -76,7 +79,24 @@ final class ClubsModel: ObservableObject {
         self.search = search
         page = 1
         hasMore = true
+        if search.isEmpty {
+            if pinned.isEmpty { await loadPinned() }
+        } else {
+            pinned = []
+        }
         await fetch(reset: true)
+    }
+
+    private func loadPinned() async {
+        let found = await withTaskGroup(of: (Int, Club?).self) { group -> [Int: Club] in
+            for id in Self.pinnedIDs {
+                group.addTask { (id, try? await AuthManager.shared.club(id: id)) }
+            }
+            var result: [Int: Club] = [:]
+            for await (id, club) in group { if let club { result[id] = club } }
+            return result
+        }
+        pinned = Self.pinnedIDs.compactMap { found[$0] }
     }
 
     func loadMore(after club: Club) async {
@@ -92,10 +112,10 @@ final class ClubsModel: ObservableObject {
             let result = try await AuthManager.shared.clubs(search: search, page: page, limit: pageSize)
             guard gen == generation else { return }
             if reset {
-                items = result
+                items = result.filter { !Self.pinnedIDs.contains($0.id) || !search.isEmpty }
             } else {
                 let known = Set(items.map(\.id))
-                items += result.filter { !known.contains($0.id) }
+                items += result.filter { !known.contains($0.id) && (!Self.pinnedIDs.contains($0.id) || !search.isEmpty) }
             }
             page += 1
             hasMore = result.count >= pageSize
@@ -117,6 +137,14 @@ struct ClubsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
+                if !model.pinned.isEmpty {
+                    clubsHeader("Избранные")
+                    ForEach(model.pinned) { club in
+                        NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
+                            .buttonStyle(.plain)
+                    }
+                    clubsHeader("Все клубы").padding(.top, 8)
+                }
                 ForEach(model.items) { club in
                     NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
                         .buttonStyle(.plain)
@@ -146,6 +174,15 @@ struct ClubsView: View {
             await model.load(search: query)
         }
     }
+}
+
+private func clubsHeader(_ title: String) -> some View {
+    Text(title)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .textCase(.uppercase)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
 }
 
 struct ClubLogoView: View {
@@ -196,6 +233,9 @@ final class ClubModel: ObservableObject {
     @Published var profile: ClubProfile?
     @Published var blocks: [CBlock] = []
     @Published var ranobe: [Media] = []
+    @Published var topics: [Topic] = []
+    @Published var pages: [ClubPageLink] = []
+    @Published var descriptionTruncated = false
     @Published var error: String?
     private var started = false
 
@@ -203,10 +243,21 @@ final class ClubModel: ObservableObject {
         guard !started else { return }
         started = true
         async let ranobeTask: [Media] = (try? await AuthManager.shared.clubMedia(id: club.id, kind: .ranobe, page: 1, limit: 12)) ?? []
+        async let topicsTask: [Topic] = (try? await AuthManager.shared.clubTopics(id: club.id, page: 1, limit: 10)) ?? []
+        async let pagesTask: [ClubPageLink] = await AuthManager.shared.clubPages(id: club.id)
         do {
             var p = try await AuthManager.shared.clubProfile(id: club.id)
-            blocks = CommentRenderer.render(html: p.descriptionHtml ?? "")
             profile = p
+            // у больших клубов описание на сотни тысяч знаков: разбираем только начало и не на главном потоке
+            let html = p.descriptionHtml ?? ""
+            let limit = 8000
+            var part = html
+            if html.count > limit {
+                part = String(html.prefix(limit))
+                if let cut = part.lastIndex(of: ">") { part = String(part[...cut]) }
+                descriptionTruncated = true
+            }
+            blocks = await Task.detached(priority: .userInitiated) { CommentRenderer.render(html: part) }.value
             // постеры: у новых релизов обычный адрес даёт заглушку, берём из GraphQL
             await AuthManager.shared.withPosters(&p.animes, kind: .anime)
             await AuthManager.shared.withPosters(&p.mangas, kind: .manga)
@@ -217,6 +268,8 @@ final class ClubModel: ObservableObject {
             self.error = error.localizedDescription
         }
         ranobe = await ranobeTask
+        topics = await topicsTask
+        pages = await pagesTask
     }
 
     func retry(_ club: Club) async {
@@ -231,6 +284,7 @@ struct ClubView: View {
     @StateObject private var model = ClubModel()
     @State private var descOpen = false
     @State private var viewer: ViewerState?
+    @State private var sitePage: ClubPageLink?
     private let previewCount = 12
 
     var body: some View {
@@ -240,6 +294,8 @@ struct ClubView: View {
                 header
                 if let p {
                     description
+                    pagesBlock
+                    topicsBlock
                     members(p)
                     mediaStrip("Аниме", p.animes, .anime)
                     mediaStrip("Манга", p.mangas, .manga)
@@ -267,6 +323,9 @@ struct ClubView: View {
         }
         .task { await model.load(club) }
         .fullScreenCover(item: $viewer) { ImageViewer(images: $0.images, index: $0.index) }
+        .sheet(item: $sitePage) { page in
+            SafariSheet(url: page.url(clubID: club.id)).ignoresSafeArea()
+        }
     }
 
     // MARK: Блоки
@@ -295,9 +354,40 @@ struct ClubView: View {
         }
     }
 
+    @ViewBuilder private var pagesBlock: some View {
+        if !model.pages.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Страницы клуба").font(.title3.weight(.bold))
+                ForEach(model.pages) { page in
+                    Button { sitePage = page } label: {
+                        HStack {
+                            Text(page.title).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var topicsBlock: some View {
+        if !model.topics.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionLink(title: "Топики") { ClubTopicsPage(club: club) }
+                ForEach(model.topics.prefix(5)) { t in ClubTopicRow(topic: t) }
+            }
+        }
+    }
+
     @ViewBuilder private var description: some View {
         if !model.blocks.isEmpty {
-            let long = (model.profile?.descriptionHtml ?? "").count > 700
+            let long = model.descriptionTruncated || (model.profile?.descriptionHtml ?? "").count > 700
             VStack(alignment: .leading, spacing: 8) {
                 CommentBlocksView(blocks: model.blocks)
                     .environment(\.commentFont, .body)
@@ -305,8 +395,12 @@ struct ClubView: View {
                     .frame(maxHeight: long && !descOpen ? 260 : nil, alignment: .top)
                     .clipped()
                 if long {
-                    Button(descOpen ? "Свернуть" : "Читать полностью") { withAnimation { descOpen.toggle() } }
+                    Button(descOpen ? "Свернуть" : "Читать далее") { withAnimation { descOpen.toggle() } }
                         .font(.subheadline.weight(.semibold))
+                }
+                if descOpen, model.descriptionTruncated, let url = club.pageURL {
+                    Link("Описание очень длинное: полностью на сайте", destination: url)
+                        .font(.subheadline)
                 }
             }
         }
@@ -597,4 +691,73 @@ struct PageFooter: View {
             ContentUnavailableView(emptyText, systemImage: "tray").padding(.top, 30)
         }
     }
+}
+
+
+// MARK: Топики клуба
+
+struct ClubTopicRow: View {
+    let topic: Topic
+
+    var body: some View {
+        NavigationLink { TopicView(topic: topic) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(topic.title).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
+                HStack(spacing: 10) {
+                    if let n = topic.user?.nickname { Label(n, systemImage: "person").lineLimit(1) }
+                    if let c = topic.commentsCount { Label("\(c)", systemImage: "bubble.left") }
+                    if !topic.dateText.isEmpty { Text(topic.dateText) }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ClubTopicsPage: View {
+    let club: Club
+    @StateObject private var loader: PagedLoader<Topic>
+
+    init(club: Club) {
+        self.club = club
+        _loader = StateObject(wrappedValue: PagedLoader(pageSize: 20) { page in
+            try await AuthManager.shared.clubTopics(id: club.id, page: page, limit: 20)
+        })
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(loader.items, id: \.self) { t in
+                    ClubTopicRow(topic: t)
+                        .onAppear { Task { await loader.loadMore(after: t) } }
+                }
+                PageFooter(loading: loader.loading, error: loader.error, empty: loader.items.isEmpty,
+                           emptyText: "Топиков нет") { Task { await loader.reload() } }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 100)
+        }
+        .background(AppBackground())
+        .navigationTitle("Топики")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await loader.start() }
+    }
+}
+
+// MARK: Страницы клуба на сайте открываются во встроенном браузере
+
+import SafariServices
+
+struct SafariSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
 }
