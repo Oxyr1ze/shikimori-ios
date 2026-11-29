@@ -322,7 +322,7 @@ struct ForumView: View {
     /// Разделы: лёгкие плашки со значками (без стекла на каждой, чтобы не тормозила прокрутка).
     private var sectionTabs: some View {
         ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
+            HScroll {
                 HStack(spacing: 8) {
                     ForEach(ForumSection.all) { s in
                         let on = model.section == s

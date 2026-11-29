@@ -268,7 +268,7 @@ struct ListsView: View {
     // MARK: Вкладки статусов (названия как на сайте, у манги свои)
 
     private var statusTabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        HScroll {
             HStack(spacing: 8) {
                 ForEach(RateStatus.listOrder) { s in
                     let selected = s == model.status

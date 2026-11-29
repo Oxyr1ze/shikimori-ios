@@ -165,7 +165,7 @@ struct YearRangePage: View {
                     .contentTransition(.numericText())
                     .animation(.snappy, value: summary)
 
-                ScrollView(.horizontal, showsIndicators: false) {
+                HScroll {
                     HStack(spacing: 8) {
                         ForEach(presets) { p in
                             let on = from == p.from && to == p.to

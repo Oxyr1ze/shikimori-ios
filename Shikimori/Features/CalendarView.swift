@@ -195,7 +195,7 @@ struct CalendarView: View {
 
     private var dayStrip: some View {
         ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
+            HScroll {
                 HStack(spacing: 8) {
                     ForEach(model.days) { day in
                         let on = day.id == selected

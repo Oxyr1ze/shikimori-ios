@@ -195,26 +195,36 @@ struct TitleView: View {
     @State private var viewer: ViewerState?
     @State private var playing: VideoItem?
     @State private var scrollY: CGFloat = 0
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var editingNote = false
     @State private var noteDraft = ""
 
     var body: some View {
         ZStack(alignment: .top) {
             if let d = model.detail { backdrop(d) }
-            ScrollView {
-                if let d = model.detail {
-                    content(d)
-                } else if let message = model.error {
-                    ErrorBanner(message: message) { Task { await model.load(ref) } }
-                        .padding(.top, 40)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: 0).id("title-top")
+                        if let d = model.detail {
+                            content(d)
+                        } else if let message = model.error {
+                            ErrorBanner(message: message) { Task { await model.load(ref) } }
+                                .padding(.top, 40)
+                        } else {
+                            ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
+                        }
+                    }
                 }
-            }
-            .onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top
-            } action: { _, new in
-                scrollY = max(0, new)
+                .onScrollGeometryChange(for: CGFloat.self) { geo in
+                    geo.contentOffset.y + geo.contentInsets.top
+                } action: { _, new in
+                    scrollY = max(0, new)
+                }
+                // при повороте телефона страница возвращается к началу, чтобы шапка не уезжала за край экрана
+                .onChange(of: verticalSizeClass) { _, _ in
+                    proxy.scrollTo("title-top", anchor: .top)
+                }
             }
         }
         .background(AppBackground())
@@ -248,7 +258,7 @@ struct TitleView: View {
             .overlay { RemoteImage(urls: d.posterCandidates).blur(radius: 50).opacity(0.5) }
             .clipped()
             .mask(LinearGradient(colors: [.black, .black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
-            .ignoresSafeArea(edges: .top)
+            .ignoresSafeArea(edges: [.top, .horizontal])
             .offset(y: -scrollY)
             .allowsHitTesting(false)
     }
@@ -354,7 +364,7 @@ struct TitleView: View {
         let fromExtras = (model.extras?.genres ?? []).filter { $0.kind == "genre" }.map(\.display)
         let names = model.extras == nil ? (d.genres ?? []).map(\.display) : fromExtras
         if !names.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
+            HScroll {
                 HStack(spacing: 8) {
                     ForEach(Array(names.enumerated()), id: \.offset) { _, t in
                         Text(t)
@@ -547,7 +557,7 @@ struct TitleView: View {
                 SectionLink(title: "Похожее (\(model.similar.count))") {
                     SimilarScreen(items: model.similar, kind: ref.kind)
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
+                HScroll {
                     HStack(alignment: .top, spacing: 12) {
                         ForEach(model.similar.prefix(12)) { item in
                             NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: ref.kind)) } label: {
@@ -778,7 +788,7 @@ struct TitleView: View {
                 SectionLink(title: "Кадры (\(shots.count))") {
                     ScreenshotsPage(title: d.title, shots: shots)
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
+                HScroll {
                     LazyHStack(spacing: 8) {
                         ForEach(Array(shots.prefix(10).enumerated()), id: \.offset) { i, shot in
                             Button {
@@ -807,7 +817,7 @@ struct TitleView: View {
                 SectionLink(title: "Видео (\(list.count))") {
                     VideosPage(title: d.title, videos: list)
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
+                HScroll {
                     LazyHStack(alignment: .top, spacing: 10) {
                         ForEach(list.prefix(5)) { v in
                             Button { playing = v } label: { VideoCard(video: v, width: 190) }

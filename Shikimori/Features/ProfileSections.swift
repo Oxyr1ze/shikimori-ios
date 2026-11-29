@@ -65,7 +65,7 @@ struct FavouritesSection: View {
 
     @ViewBuilder
     private func strip(_ group: FavGroup) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        HScroll {
             HStack(alignment: .top, spacing: 12) {
                 switch group {
                 case .media(_, let items, let kind):
@@ -150,7 +150,7 @@ struct FriendsSection: View {
                 }
                 .buttonStyle(.plain)
 
-                ScrollView(.horizontal, showsIndicators: false) {
+                HScroll {
                     HStack(alignment: .top, spacing: 12) {
                         ForEach(friends.prefix(12), id: \.id) { f in
                             NavigationLink { UserView(user: f) } label: {

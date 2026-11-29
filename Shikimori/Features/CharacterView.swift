@@ -209,7 +209,7 @@ struct CharacterView: View {
                     if let seyu = d.seyu, !seyu.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Сэйю").font(.title3.weight(.bold))
-                            ScrollView(.horizontal, showsIndicators: false) {
+                            HScroll {
                                 HStack(alignment: .top, spacing: 14) {
                                     ForEach(seyu, id: \.id) { p in
                                         NavigationLink { PersonView(id: p.id) } label: { CastAvatar(person: p) }
@@ -471,7 +471,7 @@ struct PersonWorksScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 SortPicker(byDate: $byDate)
                 if options.count > 2 {
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    HScroll {
                         HStack(spacing: 8) {
                             ForEach(options, id: \.self) { f in
                                 Button { withAnimation { filter = f } } label: {
@@ -602,7 +602,7 @@ struct PersonView: View {
             if !chars.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLink(title: "Роли (\(chars.count))") { PersonRolesScreen(model: model) }
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    HScroll {
                         HStack(alignment: .top, spacing: 14) {
                             ForEach(chars.prefix(previewRoles), id: \.id) { c in
                                 NavigationLink { CharacterView(id: c.id) } label: { CastAvatar(person: c) }
@@ -616,7 +616,7 @@ struct PersonView: View {
             if !works.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLink(title: "Участие в проектах (\(works.count))") { PersonWorksScreen(model: model) }
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    HScroll {
                         HStack(alignment: .top, spacing: 12) {
                             ForEach(works.prefix(previewWorks)) { w in
                                 NavigationLink { TitleView(ref: MediaRef(id: w.media.id, kind: w.kind)) } label: {

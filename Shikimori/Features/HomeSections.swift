@@ -217,7 +217,7 @@ struct PagedRibbon: View {
             }
             .buttonStyle(.plain)
 
-            ScrollView(.horizontal, showsIndicators: false) {
+            HScroll {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(model.items) { item in
                         NavigationLink {
@@ -434,7 +434,7 @@ struct HomeShortcuts: View {
     @State private var busy = false
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        HScroll {
             HStack(spacing: 10) {
                 if kind == .anime {
                     NavigationLink { CalendarView() } label: { chip("Календарь", "calendar") }

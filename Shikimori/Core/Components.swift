@@ -288,7 +288,7 @@ struct MediaRow: View {
                 Text(title)
                     .font(.title3.weight(.bold))
                     .padding(.horizontal, 20)
-                ScrollView(.horizontal, showsIndicators: false) {
+                HScroll {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items) { item in
                             NavigationLink {
@@ -409,5 +409,17 @@ struct SegmentedBar: View {
             .clipShape(Capsule())
         }
         .frame(height: height)
+    }
+}
+
+
+/// Горизонтальная лента, которая не выходит за боковые поля экрана (в горизонтальном положении телефона
+/// под вырезом и у края карточки не должны уезжать до самого края).
+struct HScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) { content() }
+            .clipped()
     }
 }

@@ -257,7 +257,7 @@ struct VideosPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if groups.count > 1 {
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    HScroll {
                         HStack(spacing: 8) {
                             chip("Все", nil)
                             ForEach(groups) { g in chip(g.title, g) }
