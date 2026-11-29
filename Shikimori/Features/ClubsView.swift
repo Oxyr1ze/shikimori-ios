@@ -281,8 +281,8 @@ final class ClubModel: ObservableObject {
             group.addTask { await self.loadMedia(club, .ranobe) }
             group.addTask { await self.loadCharacters(club) }
             group.addTask { await self.loadImages(club) }
-            group.addTask { self.topics = (try? await AuthManager.shared.clubTopics(id: club.id, page: 1, limit: 10)) ?? [] }
-            group.addTask { self.pages = await AuthManager.shared.clubPages(id: club.id) }
+            group.addTask { await self.loadTopics(club) }
+            group.addTask { await self.loadPages(club) }
         }
     }
 
@@ -315,6 +315,14 @@ final class ClubModel: ObservableObject {
             descriptionError = "Описание не загрузилось: \(error.localizedDescription)"
         }
         descriptionLoading = false
+    }
+
+    private func loadTopics(_ club: Club) async {
+        topics = (try? await AuthManager.shared.clubTopics(id: club.id, page: 1, limit: 10)) ?? []
+    }
+
+    private func loadPages(_ club: Club) async {
+        pages = await AuthManager.shared.clubPages(id: club.id)
     }
 
     private func loadMembers(_ club: Club) async {
