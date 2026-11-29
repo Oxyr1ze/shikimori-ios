@@ -1,0 +1,148 @@
+import Foundation
+
+/// Клубы Shikimori (только чтение): список, страница клуба, участники, аниме, манга, ранобэ, персонажи, картинки.
+/// Метод API: GET /api/clubs, /api/clubs/:id и вложенные списки (clubs_controller.rb, ClubSerializer, ClubProfileSerializer).
+
+private func clubURL(_ path: String?) -> URL? {
+    guard let path, !path.isEmpty else { return nil }
+    if path.hasPrefix("http") { return URL(string: path) }
+    return URL(string: ShikiConfig.host + path)
+}
+
+struct ClubLogo: Codable, Hashable {
+    var original: String?
+    var main: String?
+    var x96: String?
+    var x73: String?
+    var x48: String?
+}
+
+struct Club: Codable, Identifiable, Hashable {
+    var id: Int
+    var name: String
+    var logo: ClubLogo?
+    var isCensored: Bool?
+    var joinPolicy: String?
+    var commentPolicy: String?
+
+    /// Логотип: сначала средний размер, затем оригинал.
+    var logoURLs: [URL] {
+        var seen = Set<String>()
+        return [logo?.x96, logo?.main, logo?.original].compactMap { $0 }
+            .filter { !$0.contains("missing_") && seen.insert($0).inserted }
+            .compactMap { clubURL($0) }
+    }
+
+    var pageURL: URL? { URL(string: "\(ShikiConfig.host)/clubs/\(id)") }
+
+    /// Как вступить (названия как на сайте, config/locales/ru.yml).
+    var joinText: String? {
+        switch joinPolicy {
+        case "free": return "Вступление свободное"
+        case "member_invite": return "Вступление по приглашению участника"
+        case "admin_invite": return "Вступление по приглашению администрации"
+        case "owner_invite": return "Вступление по приглашению создателя"
+        default: return nil
+        }
+    }
+
+    /// Кто может комментировать (для свободных клубов подпись не нужна).
+    var commentText: String? {
+        switch commentPolicy {
+        case "members": return "Комментируют только участники"
+        case "admins": return "Комментирует только администрация"
+        default: return nil
+        }
+    }
+}
+
+struct ClubImage: Codable, Hashable {
+    var id: Int
+    var originalUrl: String?
+    var mainUrl: String?
+    var previewUrl: String?
+
+    var thumbURLs: [URL] { [previewUrl, mainUrl, originalUrl].compactMap { clubURL($0) } }
+    var fullURLs: [URL] { [originalUrl, mainUrl, previewUrl].compactMap { clubURL($0) } }
+}
+
+/// Страница клуба. Каждое поле разбирается отдельно: если сайт прислал что-то неожиданное, остальное всё равно покажется.
+struct ClubProfile {
+    var club: Club
+    var descriptionHtml: String?
+    var topicId: Int?
+    var members: [ShikiUser] = []
+    var animes: [Media] = []
+    var mangas: [Media] = []
+    var characters: [CastPerson] = []
+    var images: [ClubImage] = []
+}
+
+extension ClubProfile: Decodable {
+    enum CodingKeys: String, CodingKey {
+        case descriptionHtml, topicId, members, animes, mangas, characters, images
+    }
+
+    init(from decoder: Decoder) throws {
+        club = try Club(from: decoder)
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        descriptionHtml = try? c.decodeIfPresent(String.self, forKey: .descriptionHtml)
+        topicId = try? c.decodeIfPresent(Int.self, forKey: .topicId)
+        members = (try? c.decodeIfPresent([ShikiUser].self, forKey: .members)) ?? []
+        animes = (try? c.decodeIfPresent([Media].self, forKey: .animes)) ?? []
+        mangas = (try? c.decodeIfPresent([Media].self, forKey: .mangas)) ?? []
+        characters = (try? c.decodeIfPresent([CastPerson].self, forKey: .characters)) ?? []
+        images = (try? c.decodeIfPresent([ClubImage].self, forKey: .images)) ?? []
+    }
+}
+
+extension AuthManager {
+    func clubs(search: String?, page: Int, limit: Int = 30) async throws -> [Club] {
+        var q = [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "limit", value: String(limit))]
+        if let s = search?.trimmingCharacters(in: .whitespaces), !s.isEmpty { q.append(URLQueryItem(name: "search", value: s)) }
+        return try await get("/api/clubs", query: q)
+    }
+
+    func clubProfile(id: Int) async throws -> ClubProfile {
+        try await get("/api/clubs/\(id)")
+    }
+
+    /// kind: .anime, .manga или .ranobe. Постеры дополняются запросом GraphQL (как везде в приложении).
+    func clubMedia(id: Int, kind: MediaKind, page: Int, limit: Int = 20) async throws -> [Media] {
+        let path = kind == .anime ? "animes" : (kind == .manga ? "mangas" : "ranobe")
+        var list: [Media] = try await get("/api/clubs/\(id)/\(path)",
+                                          query: [URLQueryItem(name: "page", value: String(page)),
+                                                  URLQueryItem(name: "limit", value: String(limit))])
+        await withPosters(&list, kind: kind)
+        return list
+    }
+
+    func withPosters(_ list: inout [Media], kind: MediaKind) async {
+        let ids = list.filter { $0.posterURLs == nil }.map(\.id)
+        guard !ids.isEmpty else { return }
+        let posters = await fetchPosters(ids: ids, kind: kind)
+        for i in list.indices where list[i].posterURLs == nil { list[i].posterURLs = posters[list[i].id] }
+    }
+
+    func clubCharacters(id: Int, page: Int, limit: Int = 20) async throws -> [CastPerson] {
+        var list: [CastPerson] = try await get("/api/clubs/\(id)/characters",
+                                               query: [URLQueryItem(name: "page", value: String(page)),
+                                                       URLQueryItem(name: "limit", value: String(limit))])
+        for i in list.indices { list[i].fbKind = "characters" }
+        return list
+    }
+
+    func clubMembers(id: Int, page: Int, limit: Int = 100) async throws -> [ShikiUser] {
+        try await get("/api/clubs/\(id)/members",
+                      query: [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "limit", value: String(limit))])
+    }
+
+    func clubImages(id: Int, page: Int, limit: Int = 100) async throws -> [ClubImage] {
+        try await get("/api/clubs/\(id)/images",
+                      query: [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "limit", value: String(limit))])
+    }
+
+    func userClubs(id: Int) async throws -> [Club] {
+        try await get("/api/users/\(id)/clubs")
+    }
+}

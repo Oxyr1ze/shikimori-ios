@@ -1,0 +1,600 @@
+import SwiftUI
+
+// MARK: Общий постраничный загрузчик
+
+/// Постраничная подгрузка простого списка (участники, персонажи, картинки, клубы).
+@MainActor
+final class PagedLoader<T: Hashable>: ObservableObject {
+    @Published private(set) var items: [T] = []
+    @Published private(set) var loading = false
+    @Published private(set) var hasMore = true
+    @Published var error: String?
+    private var page = 1
+    private var generation = 0
+    private let pageSize: Int
+    private let fetch: (Int) async throws -> [T]
+
+    init(pageSize: Int, fetch: @escaping (Int) async throws -> [T]) {
+        self.pageSize = pageSize
+        self.fetch = fetch
+    }
+
+    func start() async {
+        guard items.isEmpty, !loading else { return }
+        await load(reset: true)
+    }
+
+    func reload() async {
+        generation += 1
+        await load(reset: true)
+    }
+
+    func loadMore(after item: T) async {
+        guard hasMore, !loading, let idx = items.firstIndex(of: item), idx >= items.count - 4 else { return }
+        await load(reset: false)
+    }
+
+    private func load(reset: Bool) async {
+        let gen = generation
+        loading = true
+        defer { if gen == generation { loading = false } }
+        do {
+            let result = try await fetch(reset ? 1 : page)
+            guard gen == generation else { return }
+            if reset {
+                items = result
+                page = 2
+            } else {
+                let known = Set(items)
+                items += result.filter { !known.contains($0) }
+                page += 1
+            }
+            hasMore = result.count >= pageSize
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            if gen == generation, items.isEmpty { self.error = error.localizedDescription }
+        }
+    }
+}
+
+// MARK: Список клубов
+
+@MainActor
+final class ClubsModel: ObservableObject {
+    @Published private(set) var items: [Club] = []
+    @Published private(set) var loading = false
+    @Published private(set) var hasMore = true
+    @Published var error: String?
+    private var page = 1
+    private var search = ""
+    private var generation = 0
+    private let pageSize = 30
+
+    func load(search: String) async {
+        generation += 1
+        self.search = search
+        page = 1
+        hasMore = true
+        await fetch(reset: true)
+    }
+
+    func loadMore(after club: Club) async {
+        guard hasMore, !loading, let idx = items.firstIndex(of: club), idx >= items.count - 5 else { return }
+        await fetch(reset: false)
+    }
+
+    private func fetch(reset: Bool) async {
+        let gen = generation
+        loading = true
+        defer { if gen == generation { loading = false } }
+        do {
+            let result = try await AuthManager.shared.clubs(search: search, page: page, limit: pageSize)
+            guard gen == generation else { return }
+            if reset {
+                items = result
+            } else {
+                let known = Set(items.map(\.id))
+                items += result.filter { !known.contains($0.id) }
+            }
+            page += 1
+            hasMore = result.count >= pageSize
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            if gen == generation {
+                if reset { items = [] }
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+struct ClubsView: View {
+    @StateObject private var model = ClubsModel()
+    @State private var query = ""
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(model.items) { club in
+                    NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
+                        .buttonStyle(.plain)
+                        .onAppear { Task { await model.loadMore(after: club) } }
+                }
+                if model.loading { ProgressView().padding() }
+                if let message = model.error {
+                    ErrorBanner(message: message) { Task { await model.load(search: query) } }
+                }
+                if !model.loading, model.error == nil, model.items.isEmpty {
+                    ContentUnavailableView(query.isEmpty ? "Клубов пока нет" : "Ничего не найдено", systemImage: "person.3")
+                        .padding(.top, 40)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 100)
+        }
+        .background(AppBackground())
+        .navigationTitle("Клубы")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, prompt: "Поиск клубов")
+        .task(id: query) {
+            // при вводе ждём паузу, чтобы не отправлять запрос на каждую букву
+            if !query.isEmpty { try? await Task.sleep(nanoseconds: 450_000_000) }
+            guard !Task.isCancelled else { return }
+            await model.load(search: query)
+        }
+    }
+}
+
+struct ClubLogoView: View {
+    let club: Club
+    var size: CGFloat = 56
+
+    var body: some View {
+        Color(UIColor.tertiarySystemFill)
+            .frame(width: size, height: size)
+            .overlay { RemoteImage(urls: club.logoURLs, placeholder: "person.3.fill") }
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+    }
+}
+
+struct ClubRow: View {
+    let club: Club
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ClubLogoView(club: club, size: 60)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(club.name)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if club.isCensored == true {
+                    Text("18+")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.red)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Color.red.opacity(0.15), in: Capsule())
+                }
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: Страница клуба
+
+@MainActor
+final class ClubModel: ObservableObject {
+    @Published var profile: ClubProfile?
+    @Published var blocks: [CBlock] = []
+    @Published var ranobe: [Media] = []
+    @Published var error: String?
+    private var started = false
+
+    func load(_ club: Club) async {
+        guard !started else { return }
+        started = true
+        async let ranobeTask: [Media] = (try? await AuthManager.shared.clubMedia(id: club.id, kind: .ranobe, page: 1, limit: 12)) ?? []
+        do {
+            var p = try await AuthManager.shared.clubProfile(id: club.id)
+            blocks = CommentRenderer.render(html: p.descriptionHtml ?? "")
+            profile = p
+            // постеры: у новых релизов обычный адрес даёт заглушку, берём из GraphQL
+            await AuthManager.shared.withPosters(&p.animes, kind: .anime)
+            await AuthManager.shared.withPosters(&p.mangas, kind: .manga)
+            profile = p
+        } catch is CancellationError {
+            started = false
+        } catch {
+            self.error = error.localizedDescription
+        }
+        ranobe = await ranobeTask
+    }
+
+    func retry(_ club: Club) async {
+        started = false
+        error = nil
+        await load(club)
+    }
+}
+
+struct ClubView: View {
+    let club: Club
+    @StateObject private var model = ClubModel()
+    @State private var descOpen = false
+    @State private var viewer: ViewerState?
+    private let previewCount = 12
+
+    var body: some View {
+        let p = model.profile
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                header
+                if let p {
+                    description
+                    members(p)
+                    mediaStrip("Аниме", p.animes, .anime)
+                    mediaStrip("Манга", p.mangas, .manga)
+                    mediaStrip("Ранобэ", model.ranobe, .ranobe)
+                    characters(p)
+                    images(p)
+                    CommentsLink(topicID: p.topicId, title: club.name)
+                } else if let message = model.error {
+                    ErrorBanner(message: message) { Task { await model.retry(club) } }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+                }
+            }
+            .padding(20)
+            .padding(.bottom, 100)
+        }
+        .background(AppBackground())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let url = club.pageURL {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                }
+            }
+        }
+        .task { await model.load(club) }
+        .fullScreenCover(item: $viewer) { ImageViewer(images: $0.images, index: $0.index) }
+    }
+
+    // MARK: Блоки
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 16) {
+            ClubLogoView(club: club, size: 96)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(club.name)
+                    .font(.title2.weight(.heavy))
+                    .fixedSize(horizontal: false, vertical: true)
+                let chips = [club.isCensored == true ? "18+" : nil, club.joinText, club.commentText].compactMap { $0 }
+                if !chips.isEmpty {
+                    FlowLayout(spacing: 6) {
+                        ForEach(chips, id: \.self) { c in
+                            Text(c)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(c == "18+" ? Color.red : Theme.accent)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background((c == "18+" ? Color.red : Theme.accent).opacity(0.14), in: Capsule())
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private var description: some View {
+        if !model.blocks.isEmpty {
+            let long = (model.profile?.descriptionHtml ?? "").count > 700
+            VStack(alignment: .leading, spacing: 8) {
+                CommentBlocksView(blocks: model.blocks)
+                    .environment(\.commentFont, .body)
+                    .environment(\.commentLineSpacing, 4)
+                    .frame(maxHeight: long && !descOpen ? 260 : nil, alignment: .top)
+                    .clipped()
+                if long {
+                    Button(descOpen ? "Свернуть" : "Читать полностью") { withAnimation { descOpen.toggle() } }
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func members(_ p: ClubProfile) -> some View {
+        if !p.members.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionLink(title: "Участники") { ClubMembersPage(club: club) }
+                HScroll {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(p.members.prefix(previewCount), id: \.id) { u in
+                            NavigationLink { UserView(user: u) } label: {
+                                VStack(spacing: 8) {
+                                    ClubAvatar(user: u, size: 64)
+                                    Text(u.nickname).font(.caption.weight(.semibold)).lineLimit(1).frame(width: 80)
+                                }
+                                .padding(.vertical, 12).padding(.horizontal, 6)
+                                .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, -20)
+                .padding(.leading, 20)
+            }
+        }
+    }
+
+    @ViewBuilder private func mediaStrip(_ title: String, _ items: [Media], _ kind: MediaKind) -> some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionLink(title: title) { ClubMediaPage(club: club, kind: kind, title: title) }
+                HScroll {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(items.prefix(10)) { item in
+                            NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
+                                TitleCard(media: item, kind: kind, width: 112)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, -20)
+                .padding(.leading, 20)
+            }
+        }
+    }
+
+    @ViewBuilder private func characters(_ p: ClubProfile) -> some View {
+        if !p.characters.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionLink(title: "Персонажи") { ClubCharactersPage(club: club) }
+                HScroll {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(p.characters.prefix(previewCount), id: \.id) { c in
+                            NavigationLink { CharacterView(id: c.id) } label: { CastAvatar(person: c) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, -20)
+                .padding(.leading, 20)
+            }
+        }
+    }
+
+    @ViewBuilder private func images(_ p: ClubProfile) -> some View {
+        if !p.images.isEmpty {
+            let all = p.images.map(\.fullURLs)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionLink(title: "Картинки") { ClubImagesPage(club: club) }
+                HScroll {
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(Array(p.images.prefix(10).enumerated()), id: \.offset) { i, img in
+                            Button { viewer = ViewerState(images: all, index: i) } label: {
+                                Color(UIColor.tertiarySystemFill)
+                                    .frame(width: 170, height: 96)
+                                    .overlay { RemoteImage(urls: img.thumbURLs) }
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, -20)
+                .padding(.leading, 20)
+            }
+        }
+    }
+}
+
+struct ClubAvatar: View {
+    let user: ShikiUser
+    var size: CGFloat = 48
+
+    var body: some View {
+        Color(UIColor.tertiarySystemFill)
+            .frame(width: size, height: size)
+            .overlay { if let url = user.avatarURL { RemoteImage(urls: [url]) } }
+            .clipShape(Circle())
+    }
+}
+
+// MARK: Полные списки клуба
+
+struct ClubMembersPage: View {
+    let club: Club
+    @StateObject private var loader: PagedLoader<ShikiUser>
+    @State private var search = ""
+
+    init(club: Club) {
+        self.club = club
+        _loader = StateObject(wrappedValue: PagedLoader(pageSize: 100) { page in
+            try await AuthManager.shared.clubMembers(id: club.id, page: page)
+        })
+    }
+
+    private var shown: [ShikiUser] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? loader.items : loader.items.filter { $0.nickname.localizedCaseInsensitiveContains(q) }
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(shown, id: \.self) { u in
+                    NavigationLink { UserView(user: u) } label: {
+                        HStack(spacing: 14) {
+                            ClubAvatar(user: u, size: 48)
+                            Text(u.nickname).font(.body.weight(.semibold))
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                        }
+                        .padding(12)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onAppear { Task { await loader.loadMore(after: u) } }
+                }
+                PageFooter(loading: loader.loading, error: loader.error, empty: shown.isEmpty,
+                           emptyText: "Участников не найдено") { Task { await loader.reload() } }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 100)
+        }
+        .background(AppBackground())
+        .navigationTitle("Участники")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $search, prompt: "Поиск среди загруженных")
+        .task { await loader.start() }
+    }
+}
+
+struct ClubMediaPage: View {
+    let club: Club
+    let kind: MediaKind
+    let title: String
+    @StateObject private var loader: PagedLoader<Media>
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14, alignment: .top)]
+
+    init(club: Club, kind: MediaKind, title: String) {
+        self.club = club
+        self.kind = kind
+        self.title = title
+        _loader = StateObject(wrappedValue: PagedLoader(pageSize: 20) { page in
+            try await AuthManager.shared.clubMedia(id: club.id, kind: kind, page: page, limit: 20)
+        })
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 14) {
+                ForEach(loader.items, id: \.self) { item in
+                    NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
+                        TitleCard(media: item, kind: kind)
+                    }
+                    .buttonStyle(.plain)
+                    .onAppear { Task { await loader.loadMore(after: item) } }
+                }
+            }
+            .padding(.horizontal, 20)
+            PageFooter(loading: loader.loading, error: loader.error, empty: loader.items.isEmpty,
+                       emptyText: "Ничего не найдено") { Task { await loader.reload() } }
+                .padding(.horizontal, 20)
+            Color.clear.frame(height: 100)
+        }
+        .background(AppBackground())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await loader.start() }
+    }
+}
+
+struct ClubCharactersPage: View {
+    let club: Club
+    @StateObject private var loader: PagedLoader<CastPerson>
+    private let columns = [GridItem(.adaptive(minimum: 96), spacing: 12, alignment: .top)]
+
+    init(club: Club) {
+        self.club = club
+        _loader = StateObject(wrappedValue: PagedLoader(pageSize: 20) { page in
+            try await AuthManager.shared.clubCharacters(id: club.id, page: page, limit: 20)
+        })
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(loader.items, id: \.self) { c in
+                    NavigationLink { CharacterView(id: c.id) } label: { CastAvatar(person: c) }
+                        .buttonStyle(.plain)
+                        .onAppear { Task { await loader.loadMore(after: c) } }
+                }
+            }
+            .padding(.horizontal, 20)
+            PageFooter(loading: loader.loading, error: loader.error, empty: loader.items.isEmpty,
+                       emptyText: "Персонажей нет") { Task { await loader.reload() } }
+                .padding(.horizontal, 20)
+            Color.clear.frame(height: 100)
+        }
+        .background(AppBackground())
+        .navigationTitle("Персонажи")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await loader.start() }
+    }
+}
+
+struct ClubImagesPage: View {
+    let club: Club
+    @StateObject private var loader: PagedLoader<ClubImage>
+    @State private var viewer: ViewerState?
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 10)]
+
+    init(club: Club) {
+        self.club = club
+        _loader = StateObject(wrappedValue: PagedLoader(pageSize: 100) { page in
+            try await AuthManager.shared.clubImages(id: club.id, page: page)
+        })
+    }
+
+    var body: some View {
+        let all = loader.items.map(\.fullURLs)
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(Array(loader.items.enumerated()), id: \.element) { i, img in
+                    Button { viewer = ViewerState(images: all, index: i) } label: {
+                        Color(UIColor.tertiarySystemFill)
+                            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                            .overlay { RemoteImage(urls: img.thumbURLs) }
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .onAppear { Task { await loader.loadMore(after: img) } }
+                }
+            }
+            .padding(.horizontal, 20)
+            PageFooter(loading: loader.loading, error: loader.error, empty: loader.items.isEmpty,
+                       emptyText: "Картинок нет") { Task { await loader.reload() } }
+                .padding(.horizontal, 20)
+            Color.clear.frame(height: 100)
+        }
+        .background(AppBackground())
+        .navigationTitle("Картинки")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await loader.start() }
+        .fullScreenCover(item: $viewer) { ImageViewer(images: $0.images, index: $0.index) }
+    }
+}
+
+/// Низ списка: индикатор загрузки, ошибка с кнопкой повтора или сообщение «ничего нет».
+struct PageFooter: View {
+    let loading: Bool
+    let error: String?
+    let empty: Bool
+    let emptyText: String
+    let retry: () -> Void
+
+    var body: some View {
+        if loading {
+            ProgressView().frame(maxWidth: .infinity).padding()
+        } else if let error {
+            ErrorBanner(message: error, retry: retry)
+        } else if empty {
+            ContentUnavailableView(emptyText, systemImage: "tray").padding(.top, 30)
+        }
+    }
+}

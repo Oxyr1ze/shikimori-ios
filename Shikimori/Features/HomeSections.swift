@@ -440,6 +440,7 @@ struct HomeShortcuts: View {
                     NavigationLink { CalendarView() } label: { chip("Календарь", "calendar") }
                 }
                 NavigationLink { ForumView() } label: { chip("Форум", "bubble.left.and.bubble.right") }
+                NavigationLink { ClubsView() } label: { chip("Клубы", "person.3") }
                 Button {
                     guard !busy else { return }
                     busy = true
