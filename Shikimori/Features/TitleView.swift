@@ -196,36 +196,32 @@ struct TitleView: View {
     @State private var playing: VideoItem?
     @State private var scrollY: CGFloat = 0
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var position = ScrollPosition(edge: .top)
     @State private var editingNote = false
     @State private var noteDraft = ""
 
     var body: some View {
         ZStack(alignment: .top) {
             if let d = model.detail { backdrop(d) }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        Color.clear.frame(height: 0).id("title-top")
-                        if let d = model.detail {
-                            content(d)
-                        } else if let message = model.error {
-                            ErrorBanner(message: message) { Task { await model.load(ref) } }
-                                .padding(.top, 40)
-                        } else {
-                            ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
-                        }
-                    }
-                }
-                .onScrollGeometryChange(for: CGFloat.self) { geo in
-                    geo.contentOffset.y + geo.contentInsets.top
-                } action: { _, new in
-                    scrollY = max(0, new)
-                }
-                // при повороте телефона страница возвращается к началу, чтобы шапка не уезжала за край экрана
-                .onChange(of: verticalSizeClass) { _, _ in
-                    proxy.scrollTo("title-top", anchor: .top)
+            ScrollView {
+                if let d = model.detail {
+                    content(d)
+                } else if let message = model.error {
+                    ErrorBanner(message: message) { Task { await model.load(ref) } }
+                        .padding(.top, 40)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
                 }
             }
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top
+            } action: { _, new in
+                scrollY = max(0, new)
+            }
+            // страница открывается на самом верху (в горизонтальном положении она оставалась чуть прокрученной)
+            .onChange(of: model.detail?.id) { _, _ in goTop() }
+            .onChange(of: verticalSizeClass) { _, _ in goTop() }
         }
         .background(AppBackground())
         .navigationBarTitleDisplayMode(.inline)
@@ -247,6 +243,15 @@ struct TitleView: View {
         .fullScreenCover(item: $playing) { v in
             if let player = v.playerURL, let link = v.pageURL ?? v.playerURL {
                 VideoPlayerScreen(player: player, link: link)
+            }
+        }
+    }
+
+    private func goTop() {
+        Task { @MainActor in
+            for delay in [0, 120_000_000] as [UInt64] {
+                if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+                position.scrollTo(edge: .top)
             }
         }
     }
