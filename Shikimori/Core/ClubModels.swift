@@ -170,29 +170,70 @@ extension AuthManager {
         return Array(try await (get("/api/topics", query: q) as [Topic]).prefix(limit))
     }
 
-    /// Список страниц клуба: ссылки вида /clubs/ID-имя/pages/НОМЕР-имя в меню HTML страницы клуба.
-    func clubPages(id: Int) async -> [ClubPageLink] {
-        guard let url = URL(string: "\(ShikiConfig.host)/clubs/\(id)") else { return [] }
-        var req = URLRequest(url: url, timeoutInterval: 20)
+    private func siteHTML(_ path: String) async -> String? {
+        guard let url = URL(string: ShikiConfig.host + path) else { return nil }
+        var req = URLRequest(url: url, timeoutInterval: 25)
         req.setValue(ShikiConfig.userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue("text/html", forHTTPHeaderField: "Accept")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              (resp as? HTTPURLResponse)?.statusCode == 200,
-              let html = String(data: data, encoding: .utf8),
-              let re = try? NSRegularExpression(pattern: "<a[^>]*href=[\"'][^\"']*/clubs/[^\"'/]+/pages/(\\d+)[^\"']*[\"'][^>]*>(.*?)</a>",
-                                                options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return [] }
+              (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Список страниц клуба и число участников. В API этого нет, берётся из HTML страницы клуба:
+    /// сначала пункты меню «Страницы» (.b-menu-line), запасной вариант — любые ссылки на страницы клуба.
+    func clubSiteInfo(id: Int) async -> (pages: [ClubPageLink], members: Int?) {
+        guard let html = await siteHTML("/clubs/\(id)") else { return ([], nil) }
         let ns = html as NSString
-        var seen = Set<Int>()
-        var result: [ClubPageLink] = []
-        for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
-            guard let pid = Int(ns.substring(with: m.range(at: 1))), seen.insert(pid).inserted else { continue }
-            var title = ns.substring(with: m.range(at: 2)).replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-            for (a, b) in [("&amp;", "&"), ("&quot;", "\""), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] {
-                title = title.replacingOccurrences(of: a, with: b)
+        func collect(_ pattern: String) -> [ClubPageLink] {
+            guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return [] }
+            var seen = Set<Int>()
+            var result: [ClubPageLink] = []
+            for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+                guard let pid = Int(ns.substring(with: m.range(at: 1))), seen.insert(pid).inserted else { continue }
+                let title = Self.plainText(ns.substring(with: m.range(at: 2)))
+                if !title.isEmpty { result.append(ClubPageLink(pageID: pid, title: title)) }
             }
-            title = title.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !title.isEmpty { result.append(ClubPageLink(pageID: pid, title: title)) }
+            return result
         }
-        return result
+        var pages = collect("class=[\"']b-menu-line[\"'][^>]*>\\s*<a[^>]*href=[\"'][^\"']*/clubs/[^\"'/]+/pages/(\\d+)[^\"']*[\"'][^>]*>(.*?)</a>")
+        if pages.isEmpty {
+            pages = collect("<a[^>]*href=[\"'][^\"']*/clubs/[^\"'/]+/pages/(\\d+)[^\"']*[\"'][^>]*>(.*?)</a>")
+        }
+        var members: Int?
+        if let re = try? NSRegularExpression(pattern: "(\\d[\\d\\s&nbsp;]*)\\s*(?:<[^>]+>\\s*)*участник", options: [.caseInsensitive]),
+           let m = re.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)) {
+            let digits = ns.substring(with: m.range(at: 1)).filter(\.isNumber)
+            members = Int(digits)
+        }
+        return (pages, members)
+    }
+
+    static func plainText(_ s: String) -> String {
+        var t = s.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+        for (a, b) in [("&amp;", "&"), ("&quot;", "\""), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] {
+            t = t.replacingOccurrences(of: a, with: b)
+        }
+        return t.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Текст страницы клуба: фрагмент HTML между заголовком страницы и комментариями.
+    /// nil, если разметка не распознана (тогда страница открывается во встроенном браузере).
+    func clubPageHTML(clubID: Int, page: ClubPageLink) async -> String? {
+        guard let html = await siteHTML("/clubs/\(clubID)/pages/\(page.pageID)") else { return nil }
+        let ns = html as NSString
+        guard let re = try? NSRegularExpression(pattern: "<div class=[\"']subheadline[\"'][^>]*>(.*?)</div>", options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return nil }
+        let want = page.title.lowercased()
+        for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            let title = Self.plainText(ns.substring(with: m.range(at: 1))).lowercased()
+            guard !title.isEmpty, title == want || title.hasPrefix(want) || want.hasPrefix(title) else { continue }
+            let start = m.range.location + m.range.length
+            var tail = ns.substring(from: start)
+            for marker in ["class=\"b-comments", "class='b-comments", "data-comments", "class=\"comments", "class=\"b-options-floated", "<footer"] {
+                if let r = tail.range(of: marker) { tail = String(tail[..<r.lowerBound]) }
+            }
+            return tail.count > 40 ? tail : nil
+        }
+        return nil
     }
 }

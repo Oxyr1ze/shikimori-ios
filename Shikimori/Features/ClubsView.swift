@@ -195,6 +195,7 @@ struct ClubsView: View {
         .navigationTitle("Клубы")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Поиск клубов")
+        .refreshable { await model.load(search: query) }
         .task(id: query) {
             // при вводе ждём паузу, чтобы не отправлять запрос на каждую букву
             if !query.isEmpty { try? await Task.sleep(nanoseconds: 450_000_000) }
@@ -262,6 +263,7 @@ final class ClubModel: ObservableObject {
     @Published var blocks: [CBlock] = []
     @Published var topics: [Topic] = []
     @Published var pages: [ClubPageLink] = []
+    @Published var membersCount: Int?
     @Published var descriptionTruncated = false
     @Published var descriptionLoading = true
     @Published var descriptionError: String?
@@ -322,7 +324,9 @@ final class ClubModel: ObservableObject {
     }
 
     private func loadPages(_ club: Club) async {
-        pages = await AuthManager.shared.clubPages(id: club.id)
+        let info = await AuthManager.shared.clubSiteInfo(id: club.id)
+        pages = info.pages
+        membersCount = info.members
     }
 
     private func loadMembers(_ club: Club) async {
@@ -352,7 +356,6 @@ struct ClubView: View {
     @StateObject private var model = ClubModel()
     @State private var descOpen = false
     @State private var viewer: ViewerState?
-    @State private var sitePage: ClubPageLink?
     private let previewCount = 12
 
     var body: some View {
@@ -387,9 +390,6 @@ struct ClubView: View {
         }
         .task { await model.load(club) }
         .fullScreenCover(item: $viewer) { ImageViewer(images: $0.images, index: $0.index) }
-        .sheet(item: $sitePage) { page in
-            SafariSheet(url: page.url(clubID: club.id)).ignoresSafeArea()
-        }
     }
 
     // MARK: Блоки
@@ -401,7 +401,9 @@ struct ClubView: View {
                 Text(club.name)
                     .font(.title2.weight(.heavy))
                     .fixedSize(horizontal: false, vertical: true)
-                let chips = [club.isCensored == true ? "18+" : nil, club.joinText, club.commentText].compactMap { $0 }
+                let chips = [club.isCensored == true ? "18+" : nil,
+                             model.membersCount.map { "\($0.formatted()) участников" },
+                             club.joinText, club.commentText].compactMap { $0 }
                 if !chips.isEmpty {
                     FlowLayout(spacing: 6) {
                         ForEach(chips, id: \.self) { c in
@@ -423,7 +425,7 @@ struct ClubView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Страницы клуба").font(.title3.weight(.bold))
                 ForEach(model.pages) { page in
-                    Button { sitePage = page } label: {
+                    NavigationLink { ClubPageView(club: club, page: page) } label: {
                         HStack {
                             Text(page.title).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
@@ -544,7 +546,7 @@ struct ClubView: View {
                 SectionLink(title: "Картинки") { ClubImagesPage(club: club) }
                 HScroll {
                     HStack(alignment: .top, spacing: 10) {
-                        ForEach(Array(p.images.prefix(10).enumerated()), id: \.offset) { i, img in
+                        ForEach(Array(p.images.prefix(12).enumerated()), id: \.offset) { i, img in
                             Button { viewer = ViewerState(images: all, index: i) } label: {
                                 Color(UIColor.tertiarySystemFill)
                                     .frame(width: 170, height: 96)
@@ -828,4 +830,78 @@ struct SafariSheet: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
     func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
+}
+
+
+// MARK: Страница клуба (раздел «Страницы» на сайте)
+
+@MainActor
+final class ClubPageModel: ObservableObject {
+    @Published var blocks: [CBlock] = []
+    @Published var loading = true
+    @Published var failed = false
+    @Published var truncated = false
+
+    func load(club: Club, page: ClubPageLink) async {
+        guard blocks.isEmpty else { return }
+        loading = true
+        failed = false
+        guard let html = await AuthManager.shared.clubPageHTML(clubID: club.id, page: page) else {
+            failed = true; loading = false; return
+        }
+        var part = html
+        if html.count > 30000 {
+            part = String(html.prefix(30000))
+            if let cut = part.lastIndex(of: ">") { part = String(part[...cut]) }
+            truncated = true
+        }
+        let rendered = await Task.detached(priority: .userInitiated) { CommentRenderer.render(html: part) }.value
+        if rendered.isEmpty { failed = true } else { blocks = rendered }
+        loading = false
+    }
+}
+
+struct ClubPageView: View {
+    let club: Club
+    let page: ClubPageLink
+    @StateObject private var model = ClubPageModel()
+    @State private var showSite = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(page.title).font(.title2.weight(.heavy))
+                if model.loading {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+                } else if model.failed {
+                    VStack(spacing: 12) {
+                        Text("Эту страницу удобнее читать на сайте.").foregroundStyle(.secondary)
+                        Button("Открыть страницу") { showSite = true }.buttonStyle(.glass)
+                    }
+                    .frame(maxWidth: .infinity).padding(.top, 30)
+                } else {
+                    CommentBlocksView(blocks: model.blocks)
+                        .environment(\.commentFont, .body)
+                        .environment(\.commentLineSpacing, 4)
+                    if model.truncated {
+                        Button("Страница длинная, читать дальше на сайте") { showSite = true }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+            }
+            .padding(20)
+            .padding(.bottom, 100)
+        }
+        .background(AppBackground())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showSite = true } label: { Image(systemName: "safari") }
+            }
+        }
+        .task { await model.load(club: club, page: page) }
+        .sheet(isPresented: $showSite) {
+            SafariSheet(url: page.url(clubID: club.id)).ignoresSafeArea()
+        }
+    }
 }
