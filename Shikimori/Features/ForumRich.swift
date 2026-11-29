@@ -273,9 +273,7 @@ enum CollectionParser {
 /// Группы коллекции: заголовок группы и сетка карточек, каждая открывает свою страницу.
 struct CollectionGroupsView: View {
     let collection: ParsedCollection
-    private let cols = [GridItem(.flexible(), spacing: 12, alignment: .top),
-                        GridItem(.flexible(), spacing: 12, alignment: .top),
-                        GridItem(.flexible(), spacing: 12, alignment: .top)]
+    private let cols = [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {

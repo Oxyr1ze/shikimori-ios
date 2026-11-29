@@ -233,9 +233,7 @@ struct CalendarView: View {
 
     // MARK: Страница дня
 
-    private let cols = [GridItem(.flexible(), spacing: 12, alignment: .top),
-                        GridItem(.flexible(), spacing: 12, alignment: .top),
-                        GridItem(.flexible(), spacing: 12, alignment: .top)]
+    private let cols = [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)]
 
     private func page(_ day: CalendarModel.Day) -> some View {
         let items = visible(day)

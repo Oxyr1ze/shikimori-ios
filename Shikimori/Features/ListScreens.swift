@@ -40,7 +40,7 @@ extension Array where Element == Role {
     }
 }
 
-private let twoColumns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+private let twoColumns = [GridItem(.adaptive(minimum: 150), spacing: 10)]
 
 /// Экран «Персонажи»: главные и второстепенные герои.
 struct TitleCharactersScreen: View {
@@ -111,7 +111,7 @@ struct SimilarScreen: View {
     let kind: MediaKind
 
     var body: some View {
-        let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        let cols = [GridItem(.adaptive(minimum: 150), spacing: 12)]
         ScrollView {
             LazyVGrid(columns: cols, alignment: .leading, spacing: 16) {
                 ForEach(items) { item in

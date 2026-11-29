@@ -32,14 +32,6 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Check app icon
-        continue-on-error: true
-        run: |
-          APP=build/Shikimori.xcarchive/Products/Applications/Shikimori.app
-          ls "$APP" | grep -i -E "icon|car" || true
-          xcrun assetutil --info "$APP/Assets.car" | grep -i -E '"Name"|Appearance|IconImage|Icon' | sort | uniq -c | head -40 || true
-          plutil -p "$APP/Info.plist" | grep -i -A8 icon || true
-
       - name: Package IPA
         run: |
           mkdir -p build/Payload

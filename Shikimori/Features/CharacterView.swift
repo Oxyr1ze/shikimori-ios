@@ -466,7 +466,7 @@ struct PersonWorksScreen: View {
     var body: some View {
         let items = model.detail?.workItems ?? []
         let options: [WorkFilter] = [.all, .anime, .manga, .ranobe].filter { $0 == .all || count(items, $0) > 0 }
-        let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        let cols = [GridItem(.adaptive(minimum: 150), spacing: 12)]
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 SortPicker(byDate: $byDate)

@@ -250,7 +250,7 @@ struct PagedRibbon: View {
 /// Сетка тайтлов с подгрузкой при прокрутке.
 struct MediaGrid: View {
     @ObservedObject var source: PagedMedia
-    private let columns = [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)]
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14, alignment: .top)]
 
     var body: some View {
         ScrollView {

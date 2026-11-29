@@ -98,7 +98,7 @@ struct FavouritesSection: View {
 /// Полный список одной группы избранного.
 private struct FavouritePage: View {
     let group: FavGroup
-    private let mediaColumns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    private let mediaColumns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
     private let peopleColumns = [GridItem(.adaptive(minimum: 96), spacing: 12, alignment: .top)]
 
     var body: some View {

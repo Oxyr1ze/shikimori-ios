@@ -89,7 +89,7 @@ struct CatalogView: View {
     @State private var randomBusy = false
     @State private var applied = CatalogFilters()
     @State private var appliedQuery = ""
-    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
 
     private func openRandom() async {
         guard !randomBusy else { return }

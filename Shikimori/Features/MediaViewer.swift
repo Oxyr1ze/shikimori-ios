@@ -171,7 +171,7 @@ struct ScreenshotsPage: View {
     let title: String
     let shots: [Screenshot]
     @State private var viewer: ViewerState?
-    private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    private let cols = [GridItem(.adaptive(minimum: 150), spacing: 10)]
 
     private var allImages: [[URL]] {
         shots.map { [$0.originalURL, $0.previewURL].compactMap { $0 } }
@@ -239,7 +239,7 @@ struct VideosPage: View {
     let videos: [VideoItem]
     @State private var playing: VideoItem?
     @State private var selected: VideoGroup?
-    private let cols = [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)]
+    private let cols = [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)]
 
     private var groups: [VideoGroup] {
         VideoGroup.allCases.filter { g in videos.contains { $0.group == g } }

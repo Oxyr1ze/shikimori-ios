@@ -670,7 +670,7 @@ struct TitleView: View {
         let short = shortFacts(d)
         let wide = wideFacts(d)
         VStack(alignment: .leading, spacing: 12) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
                 ForEach(Array(short.enumerated()), id: \.offset) { _, f in tile(f.0, f.1) }
             }
             ForEach(Array(wide.enumerated()), id: \.offset) { _, f in tile(f.0, f.1) }
@@ -827,7 +827,7 @@ struct TitleView: View {
     private var peopleTab: some View {
         let chars = model.roles.allCharactersSorted
         let staff = model.roles.staffSorted
-        let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+        let cols = [GridItem(.adaptive(minimum: 150), spacing: 10)]
         VStack(alignment: .leading, spacing: 18) {
             if chars.isEmpty && staff.isEmpty {
                 Text("Данных о персонажах и создателях пока нет").font(.footnote).foregroundStyle(.secondary)
