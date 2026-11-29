@@ -24,7 +24,6 @@ private struct OwnProfileBody: View {
     @StateObject private var model: UserModel
     @EnvironmentObject var auth: AuthManager
     @State private var confirmLogout = false
-    @State private var showDiagnostics = false
 
     init(user: ShikiUser) {
         _model = StateObject(wrappedValue: UserModel(user: user))
@@ -42,15 +41,9 @@ private struct OwnProfileBody: View {
                 UserContent(model: model)
 
                 NavigationLink {
-                    NotificationSettingsView()
+                    SettingsView()
                 } label: {
-                    Label("Уведомления о сериях", systemImage: "bell.badge").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-
-                Button { showDiagnostics = true } label: {
-                    Label("Диагностика API", systemImage: "stethoscope").frame(maxWidth: .infinity)
+                    Label("Настройки", systemImage: "gearshape").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
                 .controlSize(.large)
@@ -72,6 +65,5 @@ private struct OwnProfileBody: View {
         .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("Выйти", role: .destructive) { auth.logout() }
         }
-        .sheet(isPresented: $showDiagnostics) { ApiCheckView() }
     }
 }

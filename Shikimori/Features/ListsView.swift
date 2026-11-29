@@ -209,21 +209,6 @@ struct ListsView: View {
             .searchable(text: $search, prompt: "Поиск по списку")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Сортировка", selection: $sortRaw) {
-                            ForEach(ListSort.allCases) { Text($0.title).tag($0.rawValue) }
-                        }
-                        Divider()
-                        Picker("Порядок", selection: $descending) {
-                            Text("По возрастанию").tag(false)
-                            Text("По убыванию").tag(true)
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                    }
-                    .accessibilityLabel("Сортировка")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
                     filterMenu
                 }
             }
@@ -240,6 +225,16 @@ struct ListsView: View {
         let kinds = Array(Set(model.entries.compactMap { $0.media?.kind })).sorted { kindTitle($0) < kindTitle($1) }
         let years = Array(Set(model.entries.compactMap { $0.media?.yearText })).sorted(by: >)
         return Menu {
+            Menu("Сортировка") {
+                Picker("Сортировка", selection: $sortRaw) {
+                    ForEach(ListSort.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                Divider()
+                Picker("Порядок", selection: $descending) {
+                    Text("По возрастанию").tag(false)
+                    Text("По убыванию").tag(true)
+                }
+            }
             Menu("Тип") {
                 Picker("Тип", selection: $filter.kind) {
                     Text("Все").tag(String?.none)
@@ -267,7 +262,7 @@ struct ListsView: View {
         } label: {
             Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
-        .accessibilityLabel("Фильтр")
+        .accessibilityLabel("Сортировка и фильтры")
     }
 
     // MARK: Вкладки статусов (названия как на сайте, у манги свои)

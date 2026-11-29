@@ -13,11 +13,15 @@ struct ShikimoriApp: App {
         Task.detached(priority: .utility) { ImageCache.trimDisk() }
     }
 
+    /// Тема: 0 — как в системе, 1 — светлая, 2 — тёмная (меняется в «Настройках»)
+    @AppStorage("app.theme") private var theme = 0
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(auth)
                 .tint(Theme.accent)
+                .preferredColorScheme(theme == 1 ? .light : (theme == 2 ? .dark : nil))
         }
     }
 }

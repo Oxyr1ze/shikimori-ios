@@ -29,6 +29,22 @@ enum ImageCache {
         memory.object(forKey: memKey(url, maxPixel))
     }
 
+    /// Размер папки картинок на диске (байты).
+    static func diskSize() -> Int {
+        let keys: [URLResourceKey] = [.fileSizeKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? []
+        return files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: Set(keys)).fileSize) ?? 0) }
+    }
+
+    /// Удаляет все сохранённые картинки (они скачаются заново при просмотре).
+    static func clearDisk() {
+        let fm = FileManager.default
+        for url in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            try? fm.removeItem(at: url)
+        }
+        memory.removeAllObjects()
+    }
+
     /// Старые файлы удаляются, если папка картинок выросла больше лимита (вызывается при запуске в фоне).
     static func trimDisk(maxBytes: Int = 500 * 1024 * 1024) {
         let fm = FileManager.default
