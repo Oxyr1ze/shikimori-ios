@@ -20,7 +20,6 @@ struct ShikimoriApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(auth)
-                .tint(Theme.accent)
                 .preferredColorScheme(theme == 1 ? .light : (theme == 2 ? .dark : nil))
         }
     }
@@ -42,6 +41,7 @@ struct RootView: View {
                 MainTabs()
             }
         }
+        .tint(Theme.accent)
         .task { await auth.restore() }
     }
 }
