@@ -74,29 +74,54 @@ final class ClubsModel: ObservableObject {
     private var generation = 0
     private let pageSize = 30
 
+    @Published private(set) var loaded = false
+    private var pinnedStarted = false
+
     func load(search: String) async {
         generation += 1
         self.search = search
         page = 1
         hasMore = true
+        error = nil
         if search.isEmpty {
-            if pinned.isEmpty { await loadPinned() }
+            if items.isEmpty, let cached = DiskCache.load([Club].self, key: "clubs-first-v1") {
+                items = cached.filter { !Self.pinnedIDs.contains($0.id) }
+            }
+            if pinned.isEmpty, let cached = DiskCache.load([Club].self, key: "clubs-pinned-v1") { pinned = cached }
+            startPinned()
         } else {
             pinned = []
+            items = []
+            loaded = false
         }
         await fetch(reset: true)
     }
 
-    private func loadPinned() async {
-        let found = await withTaskGroup(of: (Int, Club?).self) { group -> [Int: Club] in
-            for id in Self.pinnedIDs {
-                group.addTask { (id, try? await AuthManager.shared.club(id: id)) }
+    /// Закреплённые клубы грузятся в фоне по одному (страница клуба у сайта тяжёлая) и не задерживают список.
+    private func startPinned() {
+        guard !pinnedStarted else { return }
+        pinnedStarted = true
+        Task { [weak self] in
+            var found: [Int: Club] = [:]
+            await withTaskGroup(of: (Int, Club?).self) { group in
+                for id in Self.pinnedIDs {
+                    group.addTask { (id, try? await AuthManager.shared.club(id: id)) }
+                }
+                for await (id, club) in group {
+                    guard let club else { continue }
+                    found[id] = club
+                    await MainActor.run {
+                        guard let self, self.search.isEmpty else { return }
+                        self.pinned = Self.pinnedIDs.compactMap { found[$0] }
+                    }
+                }
             }
-            var result: [Int: Club] = [:]
-            for await (id, club) in group { if let club { result[id] = club } }
-            return result
+            await MainActor.run {
+                guard let self else { return }
+                if !found.isEmpty { DiskCache.save(Self.pinnedIDs.compactMap { found[$0] }, key: "clubs-pinned-v1") }
+                self.pinnedStarted = !found.isEmpty
+            }
         }
-        pinned = Self.pinnedIDs.compactMap { found[$0] }
     }
 
     func loadMore(after club: Club) async {
@@ -113,6 +138,7 @@ final class ClubsModel: ObservableObject {
             guard gen == generation else { return }
             if reset {
                 items = result.filter { !Self.pinnedIDs.contains($0.id) || !search.isEmpty }
+                if search.isEmpty { DiskCache.save(result, key: "clubs-first-v1") }
             } else {
                 let known = Set(items.map(\.id))
                 items += result.filter { !known.contains($0.id) && (!Self.pinnedIDs.contains($0.id) || !search.isEmpty) }
@@ -120,11 +146,13 @@ final class ClubsModel: ObservableObject {
             page += 1
             hasMore = result.count >= pageSize
             error = nil
+            loaded = true
         } catch is CancellationError {
         } catch {
             if gen == generation {
-                if reset { items = [] }
-                self.error = error.localizedDescription
+                loaded = true
+                if items.isEmpty || search.isEmpty == false { items = reset ? [] : items }
+                self.error = items.isEmpty ? error.localizedDescription : nil
             }
         }
     }
@@ -150,11 +178,11 @@ struct ClubsView: View {
                         .buttonStyle(.plain)
                         .onAppear { Task { await model.loadMore(after: club) } }
                 }
-                if model.loading { ProgressView().padding() }
+                if model.loading || !model.loaded { ProgressView().padding() }
                 if let message = model.error {
                     ErrorBanner(message: message) { Task { await model.load(search: query) } }
                 }
-                if !model.loading, model.error == nil, model.items.isEmpty {
+                if model.loaded, !model.loading, model.error == nil, model.items.isEmpty, model.pinned.isEmpty {
                     ContentUnavailableView(query.isEmpty ? "Клубов пока нет" : "Ничего не найдено", systemImage: "person.3")
                         .padding(.top, 40)
                 }
@@ -232,50 +260,82 @@ struct ClubRow: View {
 final class ClubModel: ObservableObject {
     @Published var profile: ClubProfile?
     @Published var blocks: [CBlock] = []
-    @Published var ranobe: [Media] = []
     @Published var topics: [Topic] = []
     @Published var pages: [ClubPageLink] = []
     @Published var descriptionTruncated = false
-    @Published var error: String?
+    @Published var descriptionLoading = true
+    @Published var descriptionError: String?
     private var started = false
 
+    /// Каждый раздел клуба загружается отдельным запросом и появляется, как только готов:
+    /// «профиль» клуба у сайта тяжёлый (особенно у больших клубов) и не должен задерживать остальное.
     func load(_ club: Club) async {
         guard !started else { return }
         started = true
-        async let ranobeTask: [Media] = (try? await AuthManager.shared.clubMedia(id: club.id, kind: .ranobe, page: 1, limit: 12)) ?? []
-        async let topicsTask: [Topic] = (try? await AuthManager.shared.clubTopics(id: club.id, page: 1, limit: 10)) ?? []
-        async let pagesTask: [ClubPageLink] = await AuthManager.shared.clubPages(id: club.id)
+        profile = ClubProfile(club: club)
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.loadDescription(club) }
+            group.addTask { await self.loadMembers(club) }
+            group.addTask { await self.loadMedia(club, .anime) }
+            group.addTask { await self.loadMedia(club, .manga) }
+            group.addTask { await self.loadMedia(club, .ranobe) }
+            group.addTask { await self.loadCharacters(club) }
+            group.addTask { await self.loadImages(club) }
+            group.addTask { self.topics = (try? await AuthManager.shared.clubTopics(id: club.id, page: 1, limit: 10)) ?? [] }
+            group.addTask { self.pages = await AuthManager.shared.clubPages(id: club.id) }
+        }
+    }
+
+    var ranobe: [Media] = []
+
+    func retry(_ club: Club) async {
+        started = false
+        descriptionError = nil
+        descriptionLoading = true
+        await load(club)
+    }
+
+    private func loadDescription(_ club: Club) async {
         do {
-            var p = try await AuthManager.shared.clubProfile(id: club.id)
-            profile = p
+            let p = try await AuthManager.shared.clubProfile(id: club.id)
+            profile?.descriptionHtml = p.descriptionHtml
+            profile?.topicId = p.topicId
             // у больших клубов описание на сотни тысяч знаков: разбираем только начало и не на главном потоке
             let html = p.descriptionHtml ?? ""
-            let limit = 8000
             var part = html
-            if html.count > limit {
-                part = String(html.prefix(limit))
+            if html.count > 8000 {
+                part = String(html.prefix(8000))
                 if let cut = part.lastIndex(of: ">") { part = String(part[...cut]) }
                 descriptionTruncated = true
             }
             blocks = await Task.detached(priority: .userInitiated) { CommentRenderer.render(html: part) }.value
-            // постеры: у новых релизов обычный адрес даёт заглушку, берём из GraphQL
-            await AuthManager.shared.withPosters(&p.animes, kind: .anime)
-            await AuthManager.shared.withPosters(&p.mangas, kind: .manga)
-            profile = p
+            descriptionError = nil
         } catch is CancellationError {
-            started = false
         } catch {
-            self.error = error.localizedDescription
+            descriptionError = "Описание не загрузилось: \(error.localizedDescription)"
         }
-        ranobe = await ranobeTask
-        topics = await topicsTask
-        pages = await pagesTask
+        descriptionLoading = false
     }
 
-    func retry(_ club: Club) async {
-        started = false
-        error = nil
-        await load(club)
+    private func loadMembers(_ club: Club) async {
+        if let list = try? await AuthManager.shared.clubMembers(id: club.id, page: 1, limit: 12) { profile?.members = list }
+    }
+
+    private func loadMedia(_ club: Club, _ kind: MediaKind) async {
+        guard let list = try? await AuthManager.shared.clubMedia(id: club.id, kind: kind, page: 1, limit: 12) else { return }
+        switch kind {
+        case .anime: profile?.animes = list
+        case .manga: profile?.mangas = list
+        case .ranobe: ranobe = list; objectWillChange.send()
+        }
+    }
+
+    private func loadCharacters(_ club: Club) async {
+        if let list = try? await AuthManager.shared.clubCharacters(id: club.id, page: 1, limit: 12) { profile?.characters = list }
+    }
+
+    private func loadImages(_ club: Club) async {
+        if let list = try? await AuthManager.shared.clubImages(id: club.id, page: 1, limit: 12) { profile?.images = list }
     }
 }
 
@@ -292,8 +352,8 @@ struct ClubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                description
                 if let p {
-                    description
                     pagesBlock
                     topicsBlock
                     members(p)
@@ -303,10 +363,6 @@ struct ClubView: View {
                     characters(p)
                     images(p)
                     CommentsLink(topicID: p.topicId, title: club.name)
-                } else if let message = model.error {
-                    ErrorBanner(message: message) { Task { await model.retry(club) } }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                 }
             }
             .padding(20)
@@ -386,7 +442,11 @@ struct ClubView: View {
     }
 
     @ViewBuilder private var description: some View {
-        if !model.blocks.isEmpty {
+        if model.descriptionLoading {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+        } else if let message = model.descriptionError {
+            ErrorBanner(message: message) { Task { await model.retry(club) } }
+        } else if !model.blocks.isEmpty {
             let long = model.descriptionTruncated || (model.profile?.descriptionHtml ?? "").count > 700
             VStack(alignment: .leading, spacing: 8) {
                 CommentBlocksView(blocks: model.blocks)
