@@ -251,7 +251,7 @@ struct PagedRibbon: View {
 struct MediaGrid: View {
     @ObservedObject var source: PagedMedia
     @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
-    private var columns: [GridItem(.adaptive(minimum: (CardSize(rawValue: cardSizeRaw) ?? .medium).minWidth), spacing: 14, alignment: .top)]
+    private var columns: [GridItem] { [GridItem(.adaptive(minimum: (CardSize(rawValue: cardSizeRaw) ?? .medium).minWidth), spacing: 14, alignment: .top)] }
 
     var body: some View {
         ScrollView {
