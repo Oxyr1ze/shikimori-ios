@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Все фильтры и сортировка каталога (как на сайте).
-struct CatalogFilters: Equatable {
+struct CatalogFilters: Equatable, Codable {
     static let defaultOrder = "popularity"
 
     var order: String = CatalogFilters.defaultOrder
