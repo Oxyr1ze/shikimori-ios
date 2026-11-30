@@ -260,11 +260,10 @@ struct ClubRow: View {
 @MainActor
 final class ClubModel: ObservableObject {
     @Published var profile: ClubProfile?
-    @Published var blocks: [CBlock] = []
+    @Published var descriptionPreview = ""
     @Published var topics: [Topic] = []
     @Published var pages: [ClubPageLink] = []
     @Published var membersCount: Int?
-    @Published var descriptionTruncated = false
     @Published var descriptionLoading = true
     @Published var descriptionError: String?
     private var started = false
@@ -302,21 +301,32 @@ final class ClubModel: ObservableObject {
             let p = try await AuthManager.shared.clubProfile(id: club.id)
             profile?.descriptionHtml = p.descriptionHtml
             profile?.topicId = p.topicId
-            // у больших клубов описание на сотни тысяч знаков: разбираем только начало и не на главном потоке
-            let html = p.descriptionHtml ?? ""
-            var part = html
-            if html.count > 8000 {
-                part = String(html.prefix(8000))
-                if let cut = part.lastIndex(of: ">") { part = String(part[...cut]) }
-                descriptionTruncated = true
-            }
-            blocks = await Task.detached(priority: .userInitiated) { CommentRenderer.render(html: part) }.value
+            // описания клубов оформлены своими стилями и сетками: в приложении короткая выдержка, остальное на сайте
+            let html = String(p.descriptionHtml?.prefix(12000) ?? "")
+            descriptionPreview = await Task.detached(priority: .userInitiated) { Self.preview(html) }.value
             descriptionError = nil
         } catch is CancellationError {
         } catch {
             descriptionError = "Описание не загрузилось: \(error.localizedDescription)"
         }
         descriptionLoading = false
+    }
+
+    nonisolated static func preview(_ html: String) -> String {
+        var t = html
+        for pattern in ["<style[^>]*>.*?</style>", "<script[^>]*>.*?</script>", "<[^>]+>"] {
+            t = t.replacingOccurrences(of: pattern, with: pattern == "<[^>]+>" ? " " : "", options: [.regularExpression, .caseInsensitive])
+        }
+        for (a, b) in [("&amp;", "&"), ("&quot;", "\""), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] {
+            t = t.replacingOccurrences(of: a, with: b)
+        }
+        t = t.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.count > 320 {
+            var cut = String(t.prefix(320))
+            if let sp = cut.lastIndex(of: " ") { cut = String(cut[..<sp]) }
+            return cut + "…"
+        }
+        return t
     }
 
     private func loadTopics(_ club: Club) async {
@@ -354,7 +364,8 @@ final class ClubModel: ObservableObject {
 struct ClubView: View {
     let club: Club
     @StateObject private var model = ClubModel()
-    @State private var descOpen = false
+    @State private var siteURL: URL?
+    @State private var sitePage: ClubPageLink?
     @State private var viewer: ViewerState?
     private let previewCount = 12
 
@@ -390,6 +401,12 @@ struct ClubView: View {
         }
         .task { await model.load(club) }
         .fullScreenCover(item: $viewer) { ImageViewer(images: $0.images, index: $0.index) }
+        .sheet(item: $sitePage) { page in
+            SafariSheet(url: page.url(clubID: club.id)).ignoresSafeArea()
+        }
+        .sheet(item: Binding(get: { siteURL.map { IdentifiedURL(url: $0) } }, set: { siteURL = $0?.url })) { item in
+            SafariSheet(url: item.url).ignoresSafeArea()
+        }
     }
 
     // MARK: Блоки
@@ -425,7 +442,7 @@ struct ClubView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Страницы клуба").font(.title3.weight(.bold))
                 ForEach(model.pages) { page in
-                    NavigationLink { ClubPageView(club: club, page: page) } label: {
+                    Button { sitePage = page } label: {
                         HStack {
                             Text(page.title).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
@@ -456,22 +473,13 @@ struct ClubView: View {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
         } else if let message = model.descriptionError {
             ErrorBanner(message: message) { Task { await model.retry(club) } }
-        } else if !model.blocks.isEmpty {
-            let long = model.descriptionTruncated || (model.profile?.descriptionHtml ?? "").count > 700
+        } else if !model.descriptionPreview.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                CommentBlocksView(blocks: model.blocks)
-                    .environment(\.commentFont, .body)
-                    .environment(\.commentLineSpacing, 4)
-                    .frame(maxHeight: long && !descOpen ? 260 : nil, alignment: .top)
-                    .clipped()
-                if long {
-                    Button(descOpen ? "Свернуть" : "Читать далее") { withAnimation { descOpen.toggle() } }
-                        .font(.subheadline.weight(.semibold))
-                }
-                if descOpen, model.descriptionTruncated, let url = club.pageURL {
-                    Link("Описание очень длинное: полностью на сайте", destination: url)
-                        .font(.subheadline)
-                }
+                Text(model.descriptionPreview)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                Button("Читать на сайте") { siteURL = club.pageURL }
+                    .font(.subheadline.weight(.semibold))
             }
         }
     }
@@ -833,78 +841,7 @@ struct SafariSheet: UIViewControllerRepresentable {
 }
 
 
-// MARK: Страница клуба (раздел «Страницы» на сайте)
-
-@MainActor
-final class ClubPageModel: ObservableObject {
-    @Published var blocks: [CBlock] = []
-    @Published var loading = true
-    @Published var failed = false
-    @Published var truncated = false
-    @Published var topicID: Int?
-
-    func load(club: Club, page: ClubPageLink) async {
-        guard blocks.isEmpty else { return }
-        loading = true
-        failed = false
-        guard let found = await AuthManager.shared.clubPageHTML(clubID: club.id, page: page) else {
-            failed = true; loading = false; return
-        }
-        let html = found.html
-        var part = html
-        if html.count > 30000 {
-            part = String(html.prefix(30000))
-            if let cut = part.lastIndex(of: ">") { part = String(part[...cut]) }
-            truncated = true
-        }
-        let rendered = await Task.detached(priority: .userInitiated) { CommentRenderer.render(html: part) }.value
-        if rendered.isEmpty { failed = true } else { blocks = rendered; topicID = found.topicID }
-        loading = false
-    }
-}
-
-struct ClubPageView: View {
-    let club: Club
-    let page: ClubPageLink
-    @StateObject private var model = ClubPageModel()
-    @State private var showSite = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(page.title).font(.title2.weight(.heavy))
-                if model.loading {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-                } else if model.failed {
-                    VStack(spacing: 12) {
-                        Text("Эту страницу удобнее читать на сайте.").foregroundStyle(.secondary)
-                        Button("Открыть страницу") { showSite = true }.buttonStyle(.glass)
-                    }
-                    .frame(maxWidth: .infinity).padding(.top, 30)
-                } else {
-                    CommentBlocksView(blocks: model.blocks)
-                        .environment(\.commentFont, .body)
-                        .environment(\.commentLineSpacing, 4)
-                    CommentsLink(topicID: model.topicID, title: page.title)
-                    if model.truncated {
-                        Button("Страница длинная, читать дальше на сайте") { showSite = true }
-                            .font(.subheadline.weight(.semibold))
-                    }
-                }
-            }
-            .padding(20)
-            .padding(.bottom, 100)
-        }
-        .background(AppBackground())
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showSite = true } label: { Image(systemName: "safari") }
-            }
-        }
-        .task { await model.load(club: club, page: page) }
-        .sheet(isPresented: $showSite) {
-            SafariSheet(url: page.url(clubID: club.id)).ignoresSafeArea()
-        }
-    }
+struct IdentifiedURL: Identifiable {
+    let url: URL
+    var id: String { url.absoluteString }
 }
