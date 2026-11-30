@@ -493,7 +493,7 @@ struct PersonWorksScreen: View {
                         NavigationLink { TitleView(ref: MediaRef(id: w.media.id, kind: w.kind)) } label: {
                             WorkCard(item: w)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                     }
                 }
             }
@@ -624,7 +624,7 @@ struct PersonView: View {
                                 NavigationLink { TitleView(ref: MediaRef(id: w.media.id, kind: w.kind)) } label: {
                                     WorkCard(item: w, width: 124)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pressable)
                             }
                         }
                     }

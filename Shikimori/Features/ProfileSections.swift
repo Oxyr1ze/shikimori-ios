@@ -73,7 +73,7 @@ struct FavouritesSection: View {
                         NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
                             TitleCard(media: item, kind: kind, width: 112)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                     }
                 case .people(_, let items, let isCharacter):
                     ForEach(items.prefix(previewCount), id: \.id) { p in
@@ -111,7 +111,7 @@ private struct FavouritePage: View {
                         NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
                             TitleCard(media: item, kind: kind)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                     }
                 }
                 .padding(20)

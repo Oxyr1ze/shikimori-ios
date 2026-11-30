@@ -555,7 +555,7 @@ struct TitleView: View {
                             NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: ref.kind)) } label: {
                                 MediaCard(media: item)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                         }
                     }
                     .padding(.horizontal, 20)

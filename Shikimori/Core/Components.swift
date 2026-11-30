@@ -210,6 +210,10 @@ struct PosterView: View {
             .overlay { RemoteImage(urls: urls, placeholder: placeholder) }
             .overlay { RateBadge(key: rateKey) }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+            }
     }
 }
 
@@ -296,7 +300,7 @@ struct MediaRow: View {
                             } label: {
                                 MediaCard(media: item)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                         }
                     }
                     .padding(.horizontal, 20)
@@ -422,4 +426,19 @@ struct HScroll<Content: View>: View {
         ScrollView(.horizontal, showsIndicators: false) { content() }
             .clipped()
     }
+}
+
+
+/// Лёгкий отклик на нажатие для карточек: чуть уменьшаются и тускнеют, пока палец на них.
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == PressableStyle {
+    static var pressable: PressableStyle { PressableStyle() }
 }

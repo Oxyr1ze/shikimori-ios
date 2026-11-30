@@ -169,13 +169,13 @@ struct ClubsView: View {
                     clubsHeader("Избранные")
                     ForEach(model.pinned) { club in
                         NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                     }
                     clubsHeader("Все клубы").padding(.top, 8)
                 }
                 ForEach(model.items) { club in
                     NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                         .onAppear { Task { await model.loadMore(after: club) } }
                 }
                 if model.loading || !model.loaded { ProgressView().padding() }
@@ -519,7 +519,7 @@ struct ClubView: View {
                             NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
                                 TitleCard(media: item, kind: kind, width: 112)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                         }
                     }
                 }
@@ -660,7 +660,7 @@ struct ClubMediaPage: View {
                     NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
                         TitleCard(media: item, kind: kind)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .onAppear { Task { await loader.loadMore(after: item) } }
                 }
             }
@@ -896,7 +896,7 @@ struct UserClubsPage: View {
             LazyVStack(spacing: 10) {
                 ForEach(clubs) { club in
                     NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                 }
             }
             .padding(.horizontal, 20)
