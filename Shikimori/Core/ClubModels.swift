@@ -219,8 +219,14 @@ extension AuthManager {
 
     /// Текст страницы клуба: фрагмент HTML между заголовком страницы и комментариями.
     /// nil, если разметка не распознана (тогда страница открывается во встроенном браузере).
-    func clubPageHTML(clubID: Int, page: ClubPageLink) async -> String? {
+    func clubPageHTML(clubID: Int, page: ClubPageLink) async -> (html: String, topicID: Int?)? {
         guard let html = await siteHTML("/clubs/\(clubID)/pages/\(page.pageID)") else { return nil }
+        var topicID: Int?
+        if let re = try? NSRegularExpression(pattern: "topic-(\\d+)|/topics/(\\d+)"),
+           let m = re.firstMatch(in: html, range: NSRange(location: 0, length: (html as NSString).length)) {
+            let r = m.range(at: 1).location != NSNotFound ? m.range(at: 1) : m.range(at: 2)
+            topicID = Int((html as NSString).substring(with: r))
+        }
         let ns = html as NSString
         guard let re = try? NSRegularExpression(pattern: "<div class=[\"']subheadline[\"'][^>]*>(.*?)</div>", options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return nil }
         let want = page.title.lowercased()
@@ -232,7 +238,7 @@ extension AuthManager {
             for marker in ["class=\"b-comments", "class='b-comments", "data-comments", "class=\"comments", "class=\"b-options-floated", "<footer"] {
                 if let r = tail.range(of: marker) { tail = String(tail[..<r.lowerBound]) }
             }
-            return tail.count > 40 ? tail : nil
+            return tail.count > 40 ? (tail, topicID) : nil
         }
         return nil
     }

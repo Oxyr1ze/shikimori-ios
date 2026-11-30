@@ -841,14 +841,16 @@ final class ClubPageModel: ObservableObject {
     @Published var loading = true
     @Published var failed = false
     @Published var truncated = false
+    @Published var topicID: Int?
 
     func load(club: Club, page: ClubPageLink) async {
         guard blocks.isEmpty else { return }
         loading = true
         failed = false
-        guard let html = await AuthManager.shared.clubPageHTML(clubID: club.id, page: page) else {
+        guard let found = await AuthManager.shared.clubPageHTML(clubID: club.id, page: page) else {
             failed = true; loading = false; return
         }
+        let html = found.html
         var part = html
         if html.count > 30000 {
             part = String(html.prefix(30000))
@@ -856,7 +858,7 @@ final class ClubPageModel: ObservableObject {
             truncated = true
         }
         let rendered = await Task.detached(priority: .userInitiated) { CommentRenderer.render(html: part) }.value
-        if rendered.isEmpty { failed = true } else { blocks = rendered }
+        if rendered.isEmpty { failed = true } else { blocks = rendered; topicID = found.topicID }
         loading = false
     }
 }
@@ -883,6 +885,7 @@ struct ClubPageView: View {
                     CommentBlocksView(blocks: model.blocks)
                         .environment(\.commentFont, .body)
                         .environment(\.commentLineSpacing, 4)
+                    CommentsLink(topicID: model.topicID, title: page.title)
                     if model.truncated {
                         Button("Страница длинная, читать дальше на сайте") { showSite = true }
                             .font(.subheadline.weight(.semibold))

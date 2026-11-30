@@ -13,6 +13,8 @@ enum CBlockKind {
     case image(URL, original: URL?)
     case spoiler(title: String, blocks: [CBlock])
     case video(thumb: URL?, link: URL, player: URL?, hosting: String)
+    /// Сетка из колонок (в разметке сайта классы cc-2, cc-3, cc-4…): каждая ячейка со своим содержимым.
+    case grid(columns: Int, cells: [[CBlock]])
 }
 
 struct CBlock: Identifiable {
@@ -225,7 +227,32 @@ struct CommentRenderer {
     }
 
     private mutating func walkChildren(_ n: HNode, _ st: CommentStyle, imageHref: String? = nil) {
-        for c in n.children { walk(c, st, imageHref: imageHref) }
+        // у названий сайт показывает одно (русское, если есть); в разметке лежат оба: name-en и name-ru
+        let hasRu = n.children.contains { $0.hasClass("name-ru") && !$0.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        for c in n.children {
+            if hasRu && c.hasClass("name-en") { continue }
+            walk(c, st, imageHref: imageHref)
+        }
+    }
+
+    /// Число колонок у блока вида class="cc-3" (cc-2, cc-3, cc-4, cc-2a…); иначе nil.
+    static func gridColumns(_ n: HNode) -> Int? {
+        guard n.tag == "div" else { return nil }
+        for c in (n.attrs["class"] ?? "").split(separator: " ") where c.hasPrefix("cc-") {
+            if let d = c.dropFirst(3).first, let k = Int(String(d)), (2...6).contains(k) { return k }
+        }
+        return nil
+    }
+
+    /// Размер картинки из атрибута или из style (width: 16px).
+    static func dimension(_ n: HNode, _ name: String) -> Double? {
+        if let v = n.attrs[name], let d = Double(v.filter { $0.isNumber || $0 == "." }), !v.contains("%") { return d }
+        if let style = n.attrs["style"],
+           let r = style.range(of: "\(name)\\s*:\\s*([0-9.]+)px", options: .regularExpression) {
+            let part = String(style[r]).split(separator: ":").last.map(String.init) ?? ""
+            return Double(part.filter { $0.isNumber || $0 == "." })
+        }
+        return nil
     }
 
     mutating func walk(_ n: HNode, _ st: CommentStyle, imageHref: String?) {
@@ -268,6 +295,12 @@ struct CommentRenderer {
                 return
             }
             if src.contains("/system/users/") { return }
+            // значки размером с букву (иконки сайтов, смайлики-картинки): внутри строки, а не отдельной большой картинкой
+            if let w = Self.dimension(n, "width"), let h = Self.dimension(n, "height"), w <= 64, h <= 64, let url = absolute(src) {
+                commitCurrent()
+                pending.append(.smiley(url))
+                return
+            }
             // На экране показываем лёгкую картинку (src), оригинал по ссылке открывается на весь экран
             let original = imageHref.flatMap { absolute($0) }
             if let url = absolute(n.attrs["data-src"] ?? (src.isEmpty ? nil : src)) ?? original {
@@ -300,7 +333,18 @@ struct CommentRenderer {
                 walkChildren(n, s)
             }
         case "div", "p", "blockquote":
-            if n.hasClass("b-quote") || n.tag == "blockquote" {
+            if let cols = Self.gridColumns(n) {
+                let cellNodes = n.children.filter { $0.tag != "#text" && $0.tag != "br" }
+                var cells: [[CBlock]] = []
+                for node in cellNodes {
+                    var sub = CommentRenderer()
+                    sub.walk(node, CommentStyle(), imageHref: nil)
+                    sub.flush()
+                    if !sub.blocks.isEmpty { cells.append(sub.blocks) }
+                }
+                flush()
+                if !cells.isEmpty { blocks.append(CBlock(kind: .grid(columns: cols, cells: cells))) }
+            } else if n.hasClass("b-quote") || n.tag == "blockquote" {
                 var inner = n.children
                 var author: String?
                 if let user = n.findFirst({ $0.hasClass("b-user16") }) {
@@ -425,6 +469,8 @@ struct CommentBlocksView: View {
                     CommentVideo(thumb: thumb, link: link, player: player, hosting: hosting)
                 case .spoiler(let title, let inner):
                     SpoilerBlockView(title: title, blocks: inner)
+                case .grid(let columns, let cells):
+                    CommentGridView(columns: columns, cells: cells)
                 }
             }
         }
@@ -444,7 +490,8 @@ struct CommentImage: View {
             if let image {
                 Image(uiImage: image)
                     .resizable().scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: 420, alignment: .leading)
+                    .frame(maxWidth: image.size.width, maxHeight: 420, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .onTapGesture { open = true }
             } else if failed {
                 VStack(alignment: .leading, spacing: 8) {
@@ -849,5 +896,23 @@ struct SpoilerBlockView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(UIColor.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+
+/// Сетка колонок из разметки сайта (cc-2, cc-3…): на узком экране не больше трёх колонок.
+struct CommentGridView: View {
+    let columns: Int
+    let cells: [[CBlock]]
+
+    var body: some View {
+        let count = max(2, min(columns, 3))
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: count),
+                  alignment: .leading, spacing: 14) {
+            ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
+                CommentBlocksView(blocks: cell)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
     }
 }
