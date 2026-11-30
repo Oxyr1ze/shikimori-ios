@@ -428,6 +428,7 @@ struct HistoryScreen: View {
     let nickname: String
     @StateObject private var model: HistoryModel
     @State private var filter = 0   // 0 всё, 1 аниме, 2 манга и ранобэ
+    @State private var siteURL: IdentifiedURL?
 
     init(userID: Int, nickname: String) {
         self.nickname = nickname
@@ -468,6 +469,16 @@ struct HistoryScreen: View {
         .background(AppBackground())
         .navigationTitle("История")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    let name = nickname.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? nickname
+                    if let url = URL(string: "\(ShikiConfig.host)/\(name)/history") { siteURL = IdentifiedURL(url: url) }
+                } label: { Image(systemName: "safari") }
+                .accessibilityLabel("Открыть историю на сайте")
+            }
+        }
+        .sheet(item: $siteURL) { SafariSheet(url: $0.url).ignoresSafeArea() }
         .task { if model.isEmpty { await model.reload() } }
         .refreshable { await model.reload() }
         .onChange(of: filter) { _, v in

@@ -39,8 +39,6 @@ struct SettingsView: View {
                                 ForEach(CardSize.allCases) { Text($0.title).tag($0.rawValue) }
                             }
                             .pickerStyle(.segmented)
-                            Text("Каталог, главная, избранное, похожее, работы персонажей и клубов.")
-                                .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
