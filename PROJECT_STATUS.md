@@ -314,3 +314,5 @@
 **0.9.1**: блок «Клубы» в профиле пользователя (UserClubsSection, userClubs, кэш user-ID-clubs). Ждёт проверки на iPhone. Основной план выполнен; ROADMAP и FEATURES в проекте обновлены 30.11.
 
 **0.10.0**: каталог: CardSize (AppStorage catalog.cardSize), SavedFilterStore (UserDefaults catalog.savedSets.v1, CatalogFilters теперь Codable), экран SavedFiltersView. Ждёт проверки на iPhone.
+
+**0.10.1**: размер карточек переехал в Настройки (общий ключ catalog.cardSize для 6 сеток), наборы фильтров внутри CatalogFiltersView (NavigationLink, работает с draft). Ждёт проверки на iPhone.
