@@ -316,3 +316,5 @@
 **0.10.0**: каталог: CardSize (AppStorage catalog.cardSize), SavedFilterStore (UserDefaults catalog.savedSets.v1, CatalogFilters теперь Codable), экран SavedFiltersView. Ждёт проверки на iPhone.
 
 **0.10.1**: размер карточек переехал в Настройки (общий ключ catalog.cardSize для 6 сеток), наборы фильтров внутри CatalogFiltersView (NavigationLink, работает с draft). Ждёт проверки на iPhone.
+
+**0.10.2**: удаление записей истории недоступно через API (DELETE /:nickname/history/:id только веб, сессия сайта; в routes.rb user_histories destroy внутри веб-контроллера ProfilesController); добавлена кнопка «на сайте» в экране истории. Ждёт проверки на iPhone.
