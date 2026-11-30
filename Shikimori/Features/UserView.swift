@@ -6,6 +6,7 @@ final class UserModel: ObservableObject {
     @Published var info: UserProfileInfo?
     @Published var favourites: Favourites?
     @Published var friends: [ShikiUser] = []
+    @Published var clubs: [Club] = []
     @Published var history: [HistoryItem] = []
     @Published var aboutBlocks: [CBlock] = []
     @Published var comments: [Comment] = []
@@ -21,6 +22,7 @@ final class UserModel: ObservableObject {
         if info == nil, let c = DiskCache.load(UserProfileInfo.self, key: key("info")) { apply(c) }
         if favourites == nil { favourites = DiskCache.load(Favourites.self, key: key("fav")) }
         if friends.isEmpty { friends = DiskCache.load([ShikiUser].self, key: key("friends")) ?? [] }
+        if clubs.isEmpty { clubs = DiskCache.load([Club].self, key: key("clubs")) ?? [] }
         if history.isEmpty { history = DiskCache.load([HistoryItem].self, key: key("history")) ?? [] }
 
         if let i = await api.userProfile(id: user.id) {
@@ -33,12 +35,14 @@ final class UserModel: ObservableObject {
         async let favTask = api.favourites(id: uid)
         async let friendsTask = api.friends(id: uid)
         async let historyTask = api.history(id: uid)
+        async let clubsTask: [Club]? = try? await api.userClubs(id: uid)
         if let f = await favTask {
             favourites = f
             DiskCache.save(f, key: key("fav"))
         }
         let fr = await friendsTask
         if !fr.isEmpty { friends = fr; DiskCache.save(fr, key: key("friends")) }
+        if let cl = await clubsTask, !cl.isEmpty { clubs = cl; DiskCache.save(cl, key: key("clubs")) }
         let h = await historyTask
         if !h.isEmpty { history = h; DiskCache.save(h, key: key("history")) }
     }
@@ -82,6 +86,7 @@ struct UserContent: View {
 
             if let fav = model.favourites { FavouritesSection(fav: fav) }
             FriendsSection(friends: model.friends)
+            UserClubsSection(clubs: model.clubs)
             ActivitySection(userID: model.user.id, nickname: model.user.nickname, history: model.history)
 
             // «О себе» внизу: короткий текст виден сразу, длинный сворачивается

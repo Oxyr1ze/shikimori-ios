@@ -845,3 +845,65 @@ struct IdentifiedURL: Identifiable {
     let url: URL
     var id: String { url.absoluteString }
 }
+
+// MARK: Клубы пользователя в профиле
+
+struct UserClubsSection: View {
+    let clubs: [Club]
+
+    var body: some View {
+        if !clubs.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                NavigationLink { UserClubsPage(clubs: clubs) } label: {
+                    HStack(spacing: 6) {
+                        Text("Клубы (\(clubs.count))").font(.title3.weight(.bold))
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                HScroll {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(clubs.prefix(12)) { club in
+                            NavigationLink { ClubView(club: club) } label: {
+                                VStack(spacing: 8) {
+                                    ClubLogoView(club: club, size: 64)
+                                    Text(club.name).font(.caption.weight(.semibold)).lineLimit(2)
+                                        .multilineTextAlignment(.center).frame(width: 84)
+                                }
+                                .padding(.vertical, 12)
+                                .padding(.horizontal, 6)
+                                .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct UserClubsPage: View {
+    let clubs: [Club]
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(clubs) { club in
+                    NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 100)
+        }
+        .background(AppBackground())
+        .navigationTitle("Клубы (\(clubs.count))")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
