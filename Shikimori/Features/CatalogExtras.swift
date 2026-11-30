@@ -67,7 +67,7 @@ final class SavedFilterStore: ObservableObject {
     }
 }
 
-/// Окно «Наборы фильтров»: применить сохранённый набор, сохранить текущий, удалить ненужный.
+/// Страница «Наборы фильтров» внутри окна фильтров: применить сохранённый набор, сохранить текущий, удалить ненужный.
 struct SavedFiltersView: View {
     let kind: MediaKind
     @Binding var filters: CatalogFilters
@@ -77,60 +77,54 @@ struct SavedFiltersView: View {
     @State private var newName = ""
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button {
-                        newName = ""
-                        naming = true
-                    } label: {
-                        Label("Сохранить текущие фильтры", systemImage: "plus.circle.fill")
-                    }
-                    .disabled(filters.isEmpty)
-                } footer: {
-                    if filters.isEmpty { Text("Сначала выберите фильтры или сортировку в каталоге.") }
+        List {
+            Section {
+                Button {
+                    newName = ""
+                    naming = true
+                } label: {
+                    Label("Сохранить текущие фильтры", systemImage: "plus.circle.fill")
                 }
+                .disabled(filters.isEmpty)
+            } footer: {
+                if filters.isEmpty { Text("Сначала выберите фильтры или сортировку.") }
+            }
 
-                let list = store.sets(for: kind)
-                Section("Мои наборы · \(kind.title)") {
-                    if list.isEmpty {
-                        Text("Пока нет сохранённых наборов").foregroundStyle(.secondary)
-                    }
-                    ForEach(list) { set in
-                        Button {
-                            filters = set.filters
-                            dismiss()
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(set.name).foregroundStyle(.primary)
-                                    Text("Пунктов: \(set.filters.count)").font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if set.filters == filters {
-                                    Image(systemName: "checkmark").foregroundStyle(Theme.accent)
-                                }
+            let list = store.sets(for: kind)
+            Section("Мои наборы · \(kind.title)") {
+                if list.isEmpty {
+                    Text("Пока нет сохранённых наборов").foregroundStyle(.secondary)
+                }
+                ForEach(list) { set in
+                    Button {
+                        filters = set.filters
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(set.name).foregroundStyle(.primary)
+                                Text("Пунктов: \(set.filters.count)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if set.filters == filters {
+                                Image(systemName: "checkmark").foregroundStyle(Theme.accent)
                             }
                         }
-                        .swipeActions {
-                            Button(role: .destructive) { store.remove(set) } label: { Label("Удалить", systemImage: "trash") }
-                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions {
+                        Button(role: .destructive) { store.remove(set) } label: { Label("Удалить", systemImage: "trash") }
                     }
                 }
             }
-            .navigationTitle("Наборы фильтров")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Готово") { dismiss() }
-                }
-            }
-            .alert("Название набора", isPresented: $naming) {
-                TextField("Например, Романтика 2020-х", text: $newName)
-                Button("Сохранить") { store.add(name: newName, kind: kind, filters: filters) }
-                Button("Отмена", role: .cancel) {}
-            }
         }
-        .presentationDetents([.medium, .large])
+        .navigationTitle("Наборы фильтров")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Название набора", isPresented: $naming) {
+            TextField("Например, Романтика 2020-х", text: $newName)
+            Button("Сохранить") { store.add(name: newName, kind: kind, filters: filters) }
+            Button("Отмена", role: .cancel) {}
+        }
     }
 }

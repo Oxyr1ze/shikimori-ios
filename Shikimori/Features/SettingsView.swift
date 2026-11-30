@@ -3,6 +3,7 @@ import SwiftUI
 /// Настройки приложения: тема, уведомления, кэш, сведения о версии.
 struct SettingsView: View {
     @AppStorage("app.theme") private var theme = 0
+    @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
     @ObservedObject private var notif = EpisodeNotifications.shared
     @State private var cacheBytes: Int?
     @State private var confirmClear = false
@@ -32,6 +33,15 @@ struct SettingsView: View {
                             Text("Тёмная").tag(2)
                         }
                         .pickerStyle(.segmented)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Размер карточек в списках тайтлов").font(.subheadline)
+                            Picker("Размер карточек", selection: $cardSizeRaw) {
+                                ForEach(CardSize.allCases) { Text($0.title).tag($0.rawValue) }
+                            }
+                            .pickerStyle(.segmented)
+                            Text("Каталог, главная, избранное, похожее, работы персонажей и клубов.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
 

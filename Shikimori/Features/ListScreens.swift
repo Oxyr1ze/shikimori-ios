@@ -109,9 +109,10 @@ struct TitleStaffScreen: View {
 struct SimilarScreen: View {
     let items: [Media]
     let kind: MediaKind
+    @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
 
     var body: some View {
-        let cols = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+        let cols = [GridItem(.adaptive(minimum: (CardSize(rawValue: cardSizeRaw) ?? .medium).minWidth), spacing: 12)]
         ScrollView {
             LazyVGrid(columns: cols, alignment: .leading, spacing: 16) {
                 ForEach(items) { item in

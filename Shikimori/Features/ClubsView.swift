@@ -641,7 +641,8 @@ struct ClubMediaPage: View {
     let kind: MediaKind
     let title: String
     @StateObject private var loader: PagedLoader<Media>
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14, alignment: .top)]
+    @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
+    private var columns: [GridItem(.adaptive(minimum: (CardSize(rawValue: cardSizeRaw) ?? .medium).minWidth), spacing: 14, alignment: .top)]
 
     init(club: Club, kind: MediaKind, title: String) {
         self.club = club

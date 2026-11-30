@@ -216,6 +216,7 @@ struct CatalogFiltersView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft = CatalogFilters()
     @State private var loaded = false
+    @StateObject private var savedSets = SavedFilterStore()
 
     private var years: [Int] {
         let current = Calendar.current.component(.year, from: Date()) + 1
@@ -297,6 +298,16 @@ struct CatalogFiltersView: View {
     var body: some View {
         NavigationStack {
             Form {
+                NavigationLink {
+                    SavedFiltersView(kind: kind, filters: $draft, store: savedSets)
+                } label: {
+                    HStack {
+                        Label("Наборы фильтров", systemImage: "bookmark")
+                        Spacer()
+                        let n = savedSets.sets(for: kind).count
+                        if n > 0 { Text("\(n)").foregroundStyle(.secondary) }
+                    }
+                }
                 let orders = CatalogOptions.orders(for: kind)
                 MenuRow(title: "Сортировка", summary: orders.first { $0.0 == draft.order }?.1 ?? "", multi: false) {
                     Picker("Сортировка", selection: $draft.order) {

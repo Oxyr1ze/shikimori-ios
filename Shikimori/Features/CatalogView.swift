@@ -90,8 +90,6 @@ struct CatalogView: View {
     @State private var applied = CatalogFilters()
     @State private var appliedQuery = ""
     @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
-    @StateObject private var savedSets = SavedFilterStore()
-    @State private var showSaved = false
     private var cardSize: CardSize { CardSize(rawValue: cardSizeRaw) ?? .medium }
     private var columns: [GridItem] { [GridItem(.adaptive(minimum: cardSize.minWidth), spacing: 14, alignment: .top)] }
 
@@ -155,19 +153,6 @@ struct CatalogView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Размер карточек", selection: $cardSizeRaw) {
-                            ForEach(CardSize.allCases) { size in
-                                Label(size.title, systemImage: size.icon).tag(size.rawValue)
-                            }
-                        }
-                        Button { showSaved = true } label: { Label("Наборы фильтров", systemImage: "bookmark") }
-                    } label: {
-                        Image(systemName: cardSize.icon)
-                    }
-                    .accessibilityLabel("Вид и наборы фильтров")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
                     Button { showFilters = true } label: {
                         Image(systemName: model.filters.count > 0
                               ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
@@ -179,9 +164,6 @@ struct CatalogView: View {
             .sheet(isPresented: $showFilters) {
                 CatalogFiltersView(kind: model.kind, filters: $model.filters, data: data)
                     .presentationDetents([.large])
-            }
-            .sheet(isPresented: $showSaved) {
-                SavedFiltersView(kind: model.kind, filters: $model.filters, store: savedSets)
             }
             .task(id: model.kind) { await data.load(kind: model.kind) }
             .task(id: SearchKey(filters: model.filters, query: model.query)) {

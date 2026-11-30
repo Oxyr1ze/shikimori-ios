@@ -98,7 +98,8 @@ struct FavouritesSection: View {
 /// Полный список одной группы избранного.
 private struct FavouritePage: View {
     let group: FavGroup
-    private let mediaColumns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
+    @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
+    private var mediaColumns: [GridItem(.adaptive(minimum: (CardSize(rawValue: cardSizeRaw) ?? .medium).minWidth), spacing: 14)]
     private let peopleColumns = [GridItem(.adaptive(minimum: 96), spacing: 12, alignment: .top)]
 
     var body: some View {
