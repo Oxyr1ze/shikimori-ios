@@ -113,7 +113,7 @@ struct CatalogView: View {
                         ForEach(MediaKind.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .sensoryFeedback(.impact(weight: .light), trigger: model.kind)
+                    .sensoryFeedback(.selection, trigger: model.kind)
 
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(model.items) { item in

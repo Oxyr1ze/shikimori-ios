@@ -17,7 +17,10 @@ struct HomeView: View {
                     }
                     .pickerStyle(.segmented)
                     .padding(.horizontal, 20)
-                    .sensoryFeedback(.impact(weight: .light), trigger: kindRaw)
+                    .sensoryFeedback(.selection, trigger: kindRaw)
+
+                    HomeHero(spec: MediaSpec(kind: kind, order: "popularity", status: "ongoing", cacheKey: "home-hero-\(kind.rawValue)"))
+                        .padding(.bottom, -14)
 
                     HomeShortcuts(kind: kind, randomRef: $randomRef)
 
