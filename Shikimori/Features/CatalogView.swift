@@ -113,14 +113,13 @@ struct CatalogView: View {
                         ForEach(MediaKind.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .sensoryFeedback(.selection, trigger: model.kind)
 
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(model.items) { item in
                             NavigationLink(value: MediaRef(id: item.id, kind: model.kind)) {
                                 TitleCard(media: item, kind: model.kind)
                             }
-                            .buttonStyle(.pressable)
+                            .buttonStyle(.plain)
                             .onAppear { Task { await model.loadMore(after: item) } }
                         }
                     }

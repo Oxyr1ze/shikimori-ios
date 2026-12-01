@@ -119,7 +119,7 @@ struct SimilarScreen: View {
                     NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
                         TitleCard(media: item, kind: kind)
                     }
-                    .buttonStyle(.pressable)
+                    .buttonStyle(.plain)
                 }
             }
             .padding(20)

@@ -225,7 +225,7 @@ struct PagedRibbon: View {
                         } label: {
                             TitleCard(media: item, kind: model.kind, width: 124)
                         }
-                        .buttonStyle(.pressable)
+                        .buttonStyle(.plain)
                     }
                     if model.loading && model.items.isEmpty || (model.items.isEmpty && model.error == nil) {
                         ForEach(0..<3, id: \.self) { _ in
@@ -262,7 +262,7 @@ struct MediaGrid: View {
                     } label: {
                         TitleCard(media: item, kind: source.kind)
                     }
-                    .buttonStyle(.pressable)
+                    .buttonStyle(.plain)
                     .onAppear { Task { await source.loadMore(after: item) } }
                 }
             }
@@ -465,90 +465,5 @@ struct HomeShortcuts: View {
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(Theme.card, in: Capsule())
-    }
-}
-
-
-// MARK: Большая карусель на главной
-
-/// Крупные карточки лучших тайтлов вверху главной: размытый постер за карточкой, название, оценка, листание вбок.
-struct HomeHero: View {
-    @StateObject private var model: PagedMedia
-    @State private var index = 0
-
-    init(spec: MediaSpec) {
-        _model = StateObject(wrappedValue: PagedMedia(spec: spec, pageSize: 6))
-    }
-
-    var body: some View {
-        Group {
-            if !model.items.isEmpty {
-                TabView(selection: $index) {
-                    ForEach(Array(model.items.prefix(6).enumerated()), id: \.element.id) { i, item in
-                        NavigationLink {
-                            TitleView(ref: MediaRef(id: item.id, kind: model.kind))
-                        } label: {
-                            HeroCard(media: item, kind: model.kind)
-                        }
-                        .buttonStyle(.pressable)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 30)
-                        .tag(i)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .always))
-                .indexViewStyle(.page(backgroundDisplayMode: .interactive))
-                .frame(height: 236)
-            } else if !model.loadedOnce || model.loading {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(Theme.card)
-                    .frame(height: 200)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 36)
-            }
-        }
-        .task { await model.start() }
-    }
-}
-
-struct HeroCard: View {
-    let media: Media
-    let kind: MediaKind
-
-    var body: some View {
-        let key = RateStore.key(kind, media.id)
-        ZStack {
-            Color(UIColor.tertiarySystemFill)
-            RemoteImage(urls: media.thumbCandidates)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .blur(radius: 26)
-                .scaleEffect(1.35)
-            LinearGradient(colors: [.black.opacity(0.30), .black.opacity(0.70)], startPoint: .top, endPoint: .bottom)
-            HStack(spacing: 16) {
-                PosterView(urls: media.thumbCandidates, radius: 14, rateKey: key)
-                    .frame(width: 112)
-                VStack(alignment: .leading, spacing: 8) {
-                    if let sub = media.subtitleText {
-                        Text(sub).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-                    }
-                    Text(media.title)
-                        .font(.title3.weight(.heavy))
-                        .foregroundStyle(.white)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
-                    if let s = media.scoreText { ScoreBadge(text: s) }
-                    Spacer(minLength: 0)
-                }
-                .padding(.top, 4)
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-        }
-        .frame(height: 200)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(.white.opacity(0.10), lineWidth: 0.5)
-        }
     }
 }
