@@ -127,6 +127,12 @@ struct ListsView: View {
     // Выбор сортировки сохраняется и после закрытия приложения
     @AppStorage("lists.sort") private var sortRaw = ListSort.added.rawValue
     @AppStorage("lists.descending") private var descending = true
+    // Вид списка: строки или плитки (запоминается); размер плиток берётся из Настроек
+    @AppStorage("lists.grid") private var gridMode = false
+    @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: (CardSize(rawValue: cardSizeRaw) ?? .medium).minWidth), spacing: 12, alignment: .top)]
+    }
     private var sort: ListSort { ListSort(rawValue: sortRaw) ?? .added }
 
     private var shown: [RateEntry] {
@@ -183,8 +189,16 @@ struct ListsView: View {
                         }
                     }
 
-                    ForEach(shown) { entry in
-                        if let media = entry.media { row(entry, media) }
+                    if gridMode {
+                        LazyVGrid(columns: columns, spacing: 16) {
+                            ForEach(shown) { entry in
+                                if let media = entry.media { tile(entry, media) }
+                            }
+                        }
+                    } else {
+                        ForEach(shown) { entry in
+                            if let media = entry.media { row(entry, media) }
+                        }
                     }
 
                     if model.loading && model.entries.isEmpty { ProgressView().padding() }
@@ -208,7 +222,12 @@ struct ListsView: View {
             .navigationTitle("Мои списки")
             .searchable(text: $search, prompt: "Поиск по списку")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { gridMode.toggle() } label: {
+                        Image(systemName: gridMode ? "list.bullet" : "square.grid.2x2")
+                    }
+                    .tint(.primary)
+                    .accessibilityLabel(gridMode ? "Показать списком" : "Показать плитками")
                     filterMenu
                 }
             }
@@ -294,6 +313,59 @@ struct ListsView: View {
             }
         }
         .scrollClipDisabled()
+    }
+
+    // MARK: Плитка
+
+    @ViewBuilder
+    private func tile(_ entry: RateEntry, _ media: Media) -> some View {
+        let isAnime = model.kind == .anime
+        let total = (isAnime ? media.episodes : media.chapters) ?? 0
+        let done = (isAnime ? entry.episodes : entry.chapters) ?? 0
+        let unit = isAnime ? "эп." : "гл."
+        let color = listStatusColor(model.status.rawValue)
+        let canBump = model.status == .watching || model.status == .rewatching
+
+        VStack(alignment: .leading, spacing: 6) {
+            NavigationLink(value: MediaRef(id: media.id, kind: model.kind)) {
+                VStack(alignment: .leading, spacing: 6) {
+                    PosterView(urls: media.thumbCandidates, radius: 18)
+                        .overlay(alignment: .topTrailing) {
+                            if let sc = entry.score, sc > 0 {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(.yellow)
+                                    Text("\(sc)").font(.caption.weight(.bold))
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .background(Capsule().fill(.black.opacity(0.25)))
+                                .environment(\.colorScheme, .dark)
+                                .padding(8)
+                            }
+                        }
+                    Text(media.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if total > 0 {
+                        ProgressView(value: Double(min(done, total)), total: Double(total)).tint(color)
+                    }
+                    Text(total > 0 ? "\(done) / \(total) \(unit)" : "\(done) \(unit)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(.plain)
+            if canBump {
+                Button { Task { await model.bump(entry) } } label: {
+                    Label("Серия", systemImage: "plus").font(.caption.weight(.bold)).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+                .accessibilityLabel("Отметить прогресс")
+            }
+        }
     }
 
     // MARK: Строка списка

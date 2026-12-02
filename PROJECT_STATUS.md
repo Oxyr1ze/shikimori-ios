@@ -342,3 +342,5 @@
 **0.10.11**: откат правки алерта выхода (0.10.10); «Очистить»/«Сбросить» красные и галочка glassProminent в accent на экранах фильтров (FilterUI PageToolbar, CatalogFilters). Ждёт проверки на iPhone.
 
 **0.10.12**: значок фильтра в Списках унифицирован с каталогом (line.3.horizontal.decrease). Ждёт проверки на iPhone.
+
+**0.10.13**: Списки: режим плиток (@AppStorage lists.grid, LazyVGrid adaptive по catalog.cardSize), кнопка переключения в тулбаре. Ждёт проверки на iPhone.
