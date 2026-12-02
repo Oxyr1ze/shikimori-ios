@@ -231,7 +231,7 @@ struct ScoreBadge: View {
 }
 
 /// Карточка произведения для горизонтальных лент.
-/// Единая карточка тайтла: постер, оценка справа сверху, статус списка справа снизу, название и «тип · год».
+/// Единая карточка тайтла: постер, статус списка справа снизу, название, «★ оценка · тип · год».
 struct TitleCard: View {
     let media: Media
     var kind: MediaKind? = nil
@@ -249,9 +249,6 @@ struct TitleCard: View {
                     PosterView(urls: media.thumbCandidates, radius: 20, rateKey: key)
                 }
             }
-            .overlay(alignment: .topTrailing) {
-                if let s = media.scoreText { ScoreBadge(text: s).padding(8) }
-            }
             Text(media.title)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(2)
@@ -259,8 +256,19 @@ struct TitleCard: View {
             if let role, !role.isEmpty {
                 Text(role).font(.caption).foregroundStyle(Theme.accent).lineLimit(2).multilineTextAlignment(.leading)
             }
-            if let sub = media.subtitleText {
-                Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if media.scoreText != nil || media.subtitleText != nil {
+                HStack(spacing: 4) {
+                    if let sc = media.scoreText {
+                        Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(.yellow)
+                        Text(sc).font(.caption.weight(.bold)).foregroundStyle(.primary)
+                    }
+                    if let sub = media.subtitleText {
+                        if media.scoreText != nil { Text("·").foregroundStyle(.secondary) }
+                        Text(sub).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption)
+                .lineLimit(1)
             }
         }
         .frame(width: width, alignment: .topLeading)
