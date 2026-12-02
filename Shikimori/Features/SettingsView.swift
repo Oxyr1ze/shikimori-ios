@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("app.theme") private var theme = 0
     @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
+    @EnvironmentObject private var auth: AuthManager
+    @State private var confirmLogout = false
     @ObservedObject private var notif = EpisodeNotifications.shared
     @State private var cacheBytes: Int?
     @State private var confirmClear = false
@@ -75,6 +77,15 @@ struct SettingsView: View {
                     }
                 }
 
+                section("Аккаунт") {
+                    Button(role: .destructive) { confirmLogout = true } label: {
+                        Label("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                }
+
                 section("О приложении") {
                     VStack(spacing: 0) {
                         HStack {
@@ -112,6 +123,9 @@ struct SettingsView: View {
                     await refreshSize()
                 }
             }
+        }
+        .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
+            Button("Выйти", role: .destructive) { auth.logout() }
         }
         .sheet(isPresented: $showDiagnostics) { ApiCheckView() }
     }

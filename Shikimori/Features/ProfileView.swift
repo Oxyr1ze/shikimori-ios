@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Свой профиль выглядит так же, как чужие, плюс кнопки выхода и диагностики.
+/// Свой профиль выглядит так же, как чужие, шестерёнка настроек в правом верхнем углу.
 struct ProfileView: View {
     @EnvironmentObject var auth: AuthManager
 
@@ -15,6 +15,16 @@ struct ProfileView: View {
             }
             .background(AppBackground())
             .navigationTitle("Профиль")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        SettingsView()
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Настройки")
+                }
+            }
             .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
         }
     }
@@ -22,48 +32,20 @@ struct ProfileView: View {
 
 private struct OwnProfileBody: View {
     @StateObject private var model: UserModel
-    @EnvironmentObject var auth: AuthManager
-    @State private var confirmLogout = false
 
     init(user: ShikiUser) {
         _model = StateObject(wrappedValue: UserModel(user: user))
-    }
-
-    private var version: String {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "Версия \(v) (\(b))"
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
                 UserContent(model: model)
-
-                NavigationLink {
-                    SettingsView()
-                } label: {
-                    Label("Настройки", systemImage: "gearshape").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-
-                Button(role: .destructive) { confirmLogout = true } label: {
-                    Label("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-
-                Text(version).font(.footnote).foregroundStyle(.secondary)
             }
             .padding(20)
             .padding(.bottom, 100)
         }
         .task { await model.load() }
         .refreshable { await model.load() }
-        .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
-            Button("Выйти", role: .destructive) { auth.logout() }
-        }
     }
 }
