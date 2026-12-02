@@ -3,6 +3,7 @@ import SwiftUI
 /// Свой профиль выглядит так же, как чужие, шестерёнка настроек в правом верхнем углу.
 struct ProfileView: View {
     @EnvironmentObject var auth: AuthManager
+    @State private var confirmLogout = false
 
     var body: some View {
         NavigationStack {
@@ -16,6 +17,12 @@ struct ProfileView: View {
             .background(AppBackground())
             .navigationTitle("Профиль")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { confirmLogout = true } label: {
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                    }
+                    .accessibilityLabel("Выйти из аккаунта")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         SettingsView()
@@ -26,6 +33,9 @@ struct ProfileView: View {
                 }
             }
             .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
+            .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
+                Button("Выйти", role: .destructive) { auth.logout() }
+            }
         }
     }
 }

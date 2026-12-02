@@ -4,13 +4,10 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("app.theme") private var theme = 0
     @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
-    @EnvironmentObject private var auth: AuthManager
-    @State private var confirmLogout = false
     @ObservedObject private var notif = EpisodeNotifications.shared
     @State private var cacheBytes: Int?
     @State private var confirmClear = false
     @State private var cleared = false
-    @State private var showDiagnostics = false
 
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -77,15 +74,6 @@ struct SettingsView: View {
                     }
                 }
 
-                section("Аккаунт") {
-                    Button(role: .destructive) { confirmLogout = true } label: {
-                        Label("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
-                }
-
                 section("О приложении") {
                     VStack(spacing: 0) {
                         HStack {
@@ -94,11 +82,6 @@ struct SettingsView: View {
                             Text(version).font(.subheadline).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 8)
-                        Divider()
-                        Button { showDiagnostics = true } label: {
-                            row(icon: "stethoscope", title: "Диагностика API", detail: nil)
-                        }
-                        .buttonStyle(.plain)
                         Divider()
                         Link(destination: URL(string: "https://shikimori.io")!) {
                             row(icon: "safari", title: "Открыть shikimori.io", detail: nil)
@@ -124,10 +107,6 @@ struct SettingsView: View {
                 }
             }
         }
-        .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
-            Button("Выйти", role: .destructive) { auth.logout() }
-        }
-        .sheet(isPresented: $showDiagnostics) { ApiCheckView() }
     }
 
     private func refreshSize() async {
