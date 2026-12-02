@@ -30,6 +30,8 @@ struct MailView: View {
     @State private var openRef: MediaRef?
     @State private var reloadToken = 0
     @State private var loading = true
+    @State private var problem: String?
+    @State private var browser: IdentifiedURL?
 
     private var tab: MailTab { MailTab(rawValue: tabRaw) ?? .news }
 
@@ -44,8 +46,20 @@ struct MailView: View {
 
             if let user = auth.user, let url = URL(string: ShikiConfig.host + tab.path(nickname: user.nickname)) {
                 ZStack {
-                    SiteWebView(url: url, reloadToken: reloadToken, loading: $loading) { ref in openRef = ref }
-                    if loading { ProgressView().controlSize(.large) }
+                    SiteWebView(url: url, reloadToken: reloadToken, loading: $loading, problem: $problem) { ref in openRef = ref }
+                    if loading && problem == nil { ProgressView().controlSize(.large) }
+                    if let problem {
+                        VStack(spacing: 14) {
+                            Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.secondary)
+                            Text("Страница не открылась").font(.headline)
+                            Text(problem).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Button("Повторить") { self.problem = nil; reloadToken += 1 }
+                                .buttonStyle(.glass)
+                            Button("Открыть в браузере") { browser = IdentifiedURL(url: url) }
+                                .buttonStyle(.glass)
+                        }
+                        .padding(24)
+                    }
                 }
             } else {
                 Spacer()
@@ -64,6 +78,7 @@ struct MailView: View {
             }
         }
         .navigationDestination(item: $openRef) { TitleView(ref: $0) }
+        .sheet(item: $browser) { SafariSheet(url: $0.url).ignoresSafeArea() }
     }
 }
 
@@ -73,6 +88,7 @@ struct SiteWebView: UIViewRepresentable {
     let url: URL
     let reloadToken: Int
     @Binding var loading: Bool
+    @Binding var problem: String?
     let onTitle: (MediaRef) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -80,6 +96,8 @@ struct SiteWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        // Как у Safari: некоторые сайты отказывают окнам без этой подписи
+        config.applicationNameForUserAgent = "Version/26.0 Mobile/15E148 Safari/604.1"
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
@@ -130,12 +148,25 @@ struct SiteWebView: UIViewRepresentable {
             webView.scrollView.refreshControl?.endRefreshing()
         }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            parent.loading = false
-            webView.scrollView.refreshControl?.endRefreshing()
+            fail(error, webView)
         }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            fail(error, webView)
+        }
+        private func fail(_ error: Error, _ webView: WKWebView) {
             parent.loading = false
             webView.scrollView.refreshControl?.endRefreshing()
+            let ns = error as NSError
+            if ns.code == NSURLErrorCancelled { return }
+            parent.problem = error.localizedDescription
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            if response.isForMainFrame, let http = response.response as? HTTPURLResponse, http.statusCode >= 400 {
+                parent.problem = "Сайт ответил: ошибка \(http.statusCode)"
+            }
+            decisionHandler(.allow)
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
