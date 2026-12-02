@@ -364,10 +364,13 @@ struct CatalogFiltersView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Сбросить") { draft = CatalogFilters() }
+                        .tint(.red)
                         .disabled(draft.isEmpty)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Image(systemName: "checkmark") }
+                        .buttonStyle(.glassProminent)
+                        .tint(Theme.accent)
                         .accessibilityLabel("Готово")
                 }
             }

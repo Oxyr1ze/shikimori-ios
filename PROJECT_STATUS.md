@@ -338,3 +338,5 @@
 **0.10.9**: 0.10.8 (foregroundStyle на Image) не подействовал: кнопки тулбара iOS 26 берут tint. Цвет значков теперь через .tint(.primary) на самих кнопках. Ждёт проверки на iPhone.
 
 **0.10.10**: .alert выхода перенесён в .background { Color.clear.tint(.primary) } и tint на кнопке «Отмена». Не гарантировано: alert берёт tint окна. Ждёт проверки на iPhone.
+
+**0.10.11**: откат правки алерта выхода (0.10.10); «Очистить»/«Сбросить» красные и галочка glassProminent в accent на экранах фильтров (FilterUI PageToolbar, CatalogFilters). Ждёт проверки на iPhone.

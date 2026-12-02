@@ -14,7 +14,7 @@ private struct PageToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button("Очистить", action: clear)
-                .tint(Theme.accent)
+                .tint(.red)
                 .disabled(!canClear)
         }
         ToolbarItem(placement: .topBarTrailing) {
