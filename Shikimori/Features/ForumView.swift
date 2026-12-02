@@ -487,7 +487,8 @@ struct TopicView: View {
         .toolbar {
             if let url = t.siteURL {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: url) { Image(systemName: "square.and.arrow.up").foregroundStyle(.primary) }
+                    ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                        .tint(.primary)
                 }
             }
         }

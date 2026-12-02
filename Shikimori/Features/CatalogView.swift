@@ -148,7 +148,8 @@ struct CatalogView: View {
                     if randomBusy {
                         ProgressView()
                     } else {
-                        Button { Task { await openRandom() } } label: { Image(systemName: "shuffle").foregroundStyle(.primary) }
+                        Button { Task { await openRandom() } } label: { Image(systemName: "shuffle") }
+                            .tint(.primary)
                             .accessibilityLabel("Случайное")
                     }
                 }
@@ -156,8 +157,8 @@ struct CatalogView: View {
                     Button { showFilters = true } label: {
                         Image(systemName: model.filters.count > 0
                               ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
-                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                     .accessibilityLabel("Фильтры и сортировка")
                 }
             }

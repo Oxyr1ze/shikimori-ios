@@ -261,8 +261,8 @@ struct ListsView: View {
             }
         } label: {
             Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                .foregroundStyle(.primary)
         }
+        .tint(.primary)
         .accessibilityLabel("Сортировка и фильтры")
     }
 

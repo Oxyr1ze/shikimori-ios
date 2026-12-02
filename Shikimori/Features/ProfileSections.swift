@@ -474,7 +474,8 @@ struct HistoryScreen: View {
                 Button {
                     let name = nickname.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? nickname
                     if let url = URL(string: "\(ShikiConfig.host)/\(name)/history") { siteURL = IdentifiedURL(url: url) }
-                } label: { Image(systemName: "safari").foregroundStyle(.primary) }
+                } label: { Image(systemName: "safari") }
+                .tint(.primary)
                 .accessibilityLabel("Открыть историю на сайте")
             }
         }

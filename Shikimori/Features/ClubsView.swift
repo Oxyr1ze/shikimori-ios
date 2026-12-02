@@ -395,7 +395,8 @@ struct ClubView: View {
         .toolbar {
             if let url = club.pageURL {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: url) { Image(systemName: "square.and.arrow.up").foregroundStyle(.primary) }
+                    ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                        .tint(.primary)
                 }
             }
         }

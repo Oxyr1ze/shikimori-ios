@@ -353,8 +353,9 @@ struct SeasonScreen: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.primary)
+                        Image(systemName: "line.3.horizontal.decrease")
                     }
+                    .tint(.primary)
                 }
             }
             .task(id: "\(season.rawValue)-\(year)-\(sort)") {
