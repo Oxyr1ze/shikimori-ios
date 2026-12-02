@@ -346,3 +346,5 @@
 **0.10.13**: Списки: режим плиток (@AppStorage lists.grid, LazyVGrid adaptive по catalog.cardSize), кнопка переключения в тулбаре. Ждёт проверки на iPhone.
 
 **0.10.14**: оценка возвращена на постеры (TitleCard, календарь, плитки списков), ScoreBadge компактнее (11 pt, отступы 6/3, прозрачность 0.92). Ждёт проверки на iPhone.
+
+**0.10.15**: Почта (MailView.swift): WKWebView с постоянным входом (WKWebsiteDataStore.default) на /{nick}/messages/news|notifications и /{nick}/dialogs; ссылки /animes|mangas|ranobe/ID перехватываются и открывают TitleView. Выбрано пользователем (вариант 3) вместо API (нужен scope messages). Не проверено вживую: поведение входа и переадресации. Ждёт проверки на iPhone.
