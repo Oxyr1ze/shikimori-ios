@@ -20,13 +20,13 @@ struct ProfileView: View {
                 // Обе кнопки в одной стеклянной капсуле справа
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { confirmLogout = true } label: {
-                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                        Image(systemName: "rectangle.portrait.and.arrow.right").foregroundStyle(.primary)
                     }
                     .accessibilityLabel("Выйти из аккаунта")
                     NavigationLink {
                         SettingsView()
                     } label: {
-                        Image(systemName: "gearshape")
+                        Image(systemName: "gearshape").foregroundStyle(.primary)
                     }
                     .accessibilityLabel("Настройки")
                 }

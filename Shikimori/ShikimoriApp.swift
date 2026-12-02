@@ -71,7 +71,7 @@ struct MainTabs: View {
                     .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button { router.pending = nil } label: { Image(systemName: "xmark") }
+                            Button { router.pending = nil } label: { Image(systemName: "xmark").foregroundStyle(.primary) }
                         }
                     }
             }

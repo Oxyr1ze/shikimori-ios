@@ -160,7 +160,7 @@ struct CalendarView: View {
                 NavigationLink {
                     NotificationSettingsView()
                 } label: {
-                    Image(systemName: notif.enabled ? "bell.fill" : "bell")
+                    Image(systemName: notif.enabled ? "bell.fill" : "bell").foregroundStyle(.primary)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -171,7 +171,7 @@ struct CalendarView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: filter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                    Image(systemName: filter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill").foregroundStyle(.primary)
                 }
             }
         }

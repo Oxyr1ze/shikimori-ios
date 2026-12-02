@@ -353,7 +353,7 @@ struct SeasonScreen: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "line.3.horizontal.decrease")
+                        Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.primary)
                     }
                 }
             }
