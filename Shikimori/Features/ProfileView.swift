@@ -17,13 +17,12 @@ struct ProfileView: View {
             .background(AppBackground())
             .navigationTitle("Профиль")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                // Обе кнопки в одной стеклянной капсуле справа
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { confirmLogout = true } label: {
                         Image(systemName: "rectangle.portrait.and.arrow.right")
                     }
                     .accessibilityLabel("Выйти из аккаунта")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         SettingsView()
                     } label: {
