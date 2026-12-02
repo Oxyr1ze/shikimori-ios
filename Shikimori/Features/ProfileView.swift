@@ -32,7 +32,8 @@ struct ProfileView: View {
                 }
             }
             .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
-            .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
+            .alert("Выйти из аккаунта?", isPresented: $confirmLogout) {
+                Button("Отмена", role: .cancel) {}
                 Button("Выйти", role: .destructive) { auth.logout() }
             }
         }
