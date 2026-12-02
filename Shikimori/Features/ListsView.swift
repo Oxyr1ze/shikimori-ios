@@ -332,15 +332,7 @@ struct ListsView: View {
                     PosterView(urls: media.thumbCandidates, radius: 18)
                         .overlay(alignment: .topTrailing) {
                             if let sc = entry.score, sc > 0 {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(.yellow)
-                                    Text("\(sc)").font(.caption.weight(.bold))
-                                }
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .background(Capsule().fill(.black.opacity(0.25)))
-                                .environment(\.colorScheme, .dark)
-                                .padding(8)
+                                ScoreBadge(text: "\(sc)").padding(6)
                             }
                         }
                     Text(media.title)

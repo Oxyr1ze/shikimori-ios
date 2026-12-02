@@ -284,17 +284,18 @@ struct CalendarView: View {
     private func cell(_ item: CalendarItem) -> some View {
         let aired = (item.date ?? .distantFuture) < Date()
         return VStack(alignment: .leading, spacing: 6) {
-            PosterView(urls: item.anime.thumbCandidates, radius: 14, rateKey: RateStore.key(.anime, item.anime.id))
+            ZStack(alignment: .topTrailing) {
+                PosterView(urls: item.anime.thumbCandidates, radius: 14, rateKey: RateStore.key(.anime, item.anime.id))
+                if let score = item.anime.score, let v = Double(score), v > 0 {
+                    ScoreBadge(text: score).padding(5)
+                }
+            }
             Text(item.anime.title)
                 .font(.caption.weight(.semibold))
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 5) {
-                if let score = item.anime.score, let v = Double(score), v > 0 {
-                    Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow)
-                    Text(score).fontWeight(.bold)
-                }
                 if let n = item.nextEpisode { Text("Эп \(n)").foregroundStyle(.secondary) }
                 if let d = item.date {
                     if aired {
