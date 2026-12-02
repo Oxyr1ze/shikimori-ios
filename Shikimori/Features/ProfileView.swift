@@ -34,9 +34,15 @@ struct ProfileView: View {
                 }
             }
             .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
-            .alert("Выйти из аккаунта?", isPresented: $confirmLogout) {
-                Button("Отмена", role: .cancel) {}
-                Button("Выйти", role: .destructive) { auth.logout() }
+            // Окно привязано к невидимой подложке с обычным цветом: так «Отмена» не синяя
+            .background {
+                Color.clear
+                    .tint(.primary)
+                    .alert("Выйти из аккаунта?", isPresented: $confirmLogout) {
+                        Button("Отмена", role: .cancel) {}
+                            .tint(.primary)
+                        Button("Выйти", role: .destructive) { auth.logout() }
+                    }
             }
         }
     }
