@@ -340,3 +340,5 @@
 **0.10.10**: .alert выхода перенесён в .background { Color.clear.tint(.primary) } и tint на кнопке «Отмена». Не гарантировано: alert берёт tint окна. Ждёт проверки на iPhone.
 
 **0.10.11**: откат правки алерта выхода (0.10.10); «Очистить»/«Сбросить» красные и галочка glassProminent в accent на экранах фильтров (FilterUI PageToolbar, CatalogFilters). Ждёт проверки на iPhone.
+
+**0.10.12**: значок фильтра в Списках унифицирован с каталогом (line.3.horizontal.decrease). Ждёт проверки на iPhone.

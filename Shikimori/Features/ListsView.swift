@@ -260,7 +260,7 @@ struct ListsView: View {
                 Button("Сбросить фильтр", role: .destructive) { filter = ListFilter() }
             }
         } label: {
-            Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
         }
         .tint(.primary)
         .accessibilityLabel("Сортировка и фильтры")
