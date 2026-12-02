@@ -350,3 +350,5 @@
 **0.10.15**: Почта (MailView.swift): WKWebView с постоянным входом (WKWebsiteDataStore.default) на /{nick}/messages/news|notifications и /{nick}/dialogs; ссылки /animes|mangas|ranobe/ID перехватываются и открывают TitleView. Выбрано пользователем (вариант 3) вместо API (нужен scope messages). Не проверено вживую: поведение входа и переадресации. Ждёт проверки на iPhone.
 
 **0.10.16**: Почта была пустой (причина не подтверждена): добавлены UA Safari и показ ошибок (didFail, статус >= 400). Ждёт проверки на iPhone.
+
+**0.10.17**: Почта через SafariSheet (SFSafariViewController) на /{nick}/messages/news; MailView/SiteWebView удалены (WKWebView показывал пустой экран, причина не установлена). Ждёт проверки на iPhone.

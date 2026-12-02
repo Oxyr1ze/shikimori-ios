@@ -434,6 +434,7 @@ struct HomeShortcuts: View {
     let kind: MediaKind
     @Binding var randomRef: MediaRef?
     @State private var busy = false
+    @State private var mailURL: IdentifiedURL?
 
     var body: some View {
         HScroll {
@@ -442,7 +443,13 @@ struct HomeShortcuts: View {
                     NavigationLink { CalendarView() } label: { chip("Календарь", "calendar") }
                 }
                 NavigationLink { ForumView() } label: { chip("Форум", "bubble.left.and.bubble.right") }
-                NavigationLink { MailView() } label: { chip("Почта", "envelope") }
+                // Почта сайта открывается как сам сайт во встроенном браузере: вкладки (Новости, Уведомления, Почта) переключаются на сайте
+                Button {
+                    if let name = AuthManager.shared.user?.nickname {
+                        let path = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+                        if let url = URL(string: "\(ShikiConfig.host)/\(path)/messages/news") { mailURL = IdentifiedURL(url: url) }
+                    }
+                } label: { chip("Почта", "envelope") }
                 NavigationLink { ClubsView() } label: { chip("Клубы", "person.3") }
                 Button {
                     guard !busy else { return }
@@ -460,6 +467,7 @@ struct HomeShortcuts: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 20)
         }
+        .sheet(item: $mailURL) { SafariSheet(url: $0.url).ignoresSafeArea() }
     }
 
     private func chip(_ title: String, _ icon: String) -> some View {
