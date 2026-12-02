@@ -4,6 +4,7 @@ struct HomeView: View {
     @State private var randomRef: MediaRef?
     @State private var refreshID = UUID()
     @State private var kindRaw = MediaKind.anime.rawValue
+    @State private var mailURL: IdentifiedURL?
 
     private var kind: MediaKind { MediaKind(rawValue: kindRaw) ?? .anime }
 
@@ -32,6 +33,20 @@ struct HomeView: View {
             }
             .background(AppBackground())
             .navigationTitle("Shikimori")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    // Почта сайта (новости, уведомления, сообщения) открывается как сам сайт; вкладки переключаются на нём
+                    Button {
+                        if let name = AuthManager.shared.user?.nickname {
+                            let path = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+                            if let url = URL(string: "\(ShikiConfig.host)/\(path)/messages/news") { mailURL = IdentifiedURL(url: url) }
+                        }
+                    } label: { Image(systemName: "envelope") }
+                    .tint(.primary)
+                    .accessibilityLabel("Почта")
+                }
+            }
+            .sheet(item: $mailURL) { SafariSheet(url: $0.url).ignoresSafeArea() }
             .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
             .navigationDestination(item: $randomRef) { TitleView(ref: $0) }
             .refreshable {
