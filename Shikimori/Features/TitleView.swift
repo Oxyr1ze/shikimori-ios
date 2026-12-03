@@ -482,13 +482,10 @@ struct TitleView: View {
                             .font(.system(size: 17, weight: .bold))
                         Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(Color.primary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .contentShape(Capsule())
+                    .padding(.vertical, 8)
                 }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.tint(Theme.accent.opacity(0.45)).interactive(), in: .capsule)
+                .buttonStyle(.glassProminent)
 
                 if let topic = d.topicId {
                     NavigationLink {
@@ -587,12 +584,12 @@ struct TitleView: View {
         Button { Task { await action() } } label: {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .heavy))
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(prominent ? Theme.accent : Color.primary)
                 .frame(width: 40, height: 40)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(prominent ? .regular.tint(Theme.accent.opacity(0.45)).interactive() : .regular.interactive(), in: .circle)
+        .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel(label)
     }
 
@@ -958,6 +955,22 @@ struct TitleView: View {
 
     // MARK: Вкладка «Люди»
 
+    private func characterBubble(_ c: CastPerson, main: Bool) -> some View {
+        VStack(spacing: 6) {
+            Color(UIColor.tertiarySystemFill)
+                .frame(width: 84, height: 84)
+                .overlay { RemoteImage(urls: c.imageURLs, placeholder: "person.fill") }
+                .clipShape(Circle())
+                .overlay { Circle().stroke(main ? Theme.accent : Color.clear, lineWidth: 2.5) }
+            Text(c.title)
+                .font(.caption.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(width: 92)
+        }
+        .contentShape(Rectangle())
+    }
+
     @ViewBuilder
     private var peopleTab: some View {
         let chars = model.roles.allCharactersSorted
@@ -970,14 +983,18 @@ struct TitleView: View {
             if !chars.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionLink(title: "Персонажи (\(chars.count))") { TitleCharactersScreen(roles: model.roles) }
-                    LazyVGrid(columns: cols, spacing: 10) {
-                        ForEach(chars.prefix(6)) { role in
-                            if let c = role.character {
-                                NavigationLink { CharacterView(id: c.id) } label: { PersonCellView(person: c) }
-                                    .buttonStyle(.plain)
+                    HScroll {
+                        LazyHStack(alignment: .top, spacing: 14) {
+                            ForEach(chars.prefix(12)) { role in
+                                if let c = role.character {
+                                    NavigationLink { CharacterView(id: c.id) } label: { characterBubble(c, main: role.isMain) }
+                                        .buttonStyle(.plain)
+                                }
                             }
                         }
+                        .padding(.horizontal, 20)
                     }
+                    .padding(.horizontal, -20)
                 }
             }
             if !staff.isEmpty {
@@ -1028,13 +1045,24 @@ struct TitleView: View {
             Spacer(minLength: 0)
             if !current { Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary) }
         }
-        .padding(10)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            if current {
-                RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.accent, lineWidth: 1.5)
+        .padding(.vertical, 10)
+        .padding(.horizontal, current ? 8 : 0)
+        .background {
+            if current { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent.opacity(0.14)) }
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// Строки списка в одной карточке, между ними тонкие линии.
+    private func relatedCard<Row: View>(count: Int, @ViewBuilder row: @escaping (Int) -> Row) -> some View {
+        VStack(spacing: 0) {
+            ForEach(0..<count, id: \.self) { i in
+                row(i)
+                if i < count - 1 { Divider().padding(.leading, 58) }
             }
         }
+        .padding(.horizontal, 12)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder
@@ -1054,7 +1082,8 @@ struct TitleView: View {
                 let shown = allRelated ? nodes : Array(nodes.prefix(8))
                 VStack(alignment: .leading, spacing: 10) {
                     sectionTitle("Хронология")
-                    ForEach(shown) { node in
+                    relatedCard(count: shown.count) { i in
+                        let node = shown[i]
                         let current = node.id == ref.id
                         let sub = [node.kind, node.year.map { String($0) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                         if current {
@@ -1085,7 +1114,9 @@ struct TitleView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
                         sectionTitle("Связанное")
-                        ForEach(allRelated ? Array(model.related) : Array(model.related.prefix(5))) { item in
+                        let items = allRelated ? Array(model.related) : Array(model.related.prefix(5))
+                        relatedCard(count: items.count) { i in
+                            let item = items[i]
                             NavigationLink {
                                 TitleView(ref: item.ref)
                             } label: {
@@ -1132,7 +1163,7 @@ struct TitleView: View {
                     scoreHistogram(scores)
                 }
                 .padding(16)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
             if !statuses.isEmpty {
                 let total = statuses.reduce(0) { $0 + $1.count }
