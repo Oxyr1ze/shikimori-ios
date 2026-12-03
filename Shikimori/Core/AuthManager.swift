@@ -360,7 +360,14 @@ final class AuthManager: ObservableObject {
     }
 
     func favourites(id: Int? = nil) async -> Favourites? {
-        guard let uid = id ?? user?.id, let r: FavouritesResponse = try? await get("/api/users/\(uid)/favourites") else { return nil }
+        guard let uid = id ?? user?.id else { return nil }
+        var response: FavouritesResponse?
+        for attempt in 0..<3 {
+            response = try? await get("/api/users/\(uid)/favourites")
+            if response != nil { break }
+            try? await Task.sleep(nanoseconds: UInt64(500_000_000 * (attempt + 1)))
+        }
+        guard let r = response else { return nil }
         var fav = Favourites()
         fav.animes = (r.animes ?? []).map(\.media)
         fav.mangas = (r.mangas ?? []).map(\.media)
@@ -450,6 +457,29 @@ final class AuthManager: ObservableObject {
     /// Настоящие картинки персонажей и людей (GraphQL characters / people; у них ids это список [ID]).
     func fetchPersonPosters(ids: [Int], field: String) async -> [Int: PosterURLs] {
         await fetchPosterBatch(ids: ids, field: field, idsAsList: true)
+    }
+
+    private var batchIDs: [String: Set<Int>] = [:]
+    private var batchTasks: [String: Task<[Int: PosterURLs], Never>] = [:]
+
+    /// Постер одного элемента: запросы за короткое время собираются в одну пачку (сайт ограничивает число запросов).
+    func sitePoster(field: String, id: Int) async -> PosterURLs? {
+        if let c = cachedPoster("\(field)-\(id)") { return c }
+        batchIDs[field, default: []].insert(id)
+        let task: Task<[Int: PosterURLs], Never>
+        if let t = batchTasks[field] {
+            task = t
+        } else {
+            task = Task { [self] in
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                let ids = Array(batchIDs[field] ?? [])
+                batchIDs[field] = nil
+                batchTasks[field] = nil
+                return await fetchPosterBatch(ids: ids, field: field, idsAsList: field == "characters" || field == "people")
+            }
+            batchTasks[field] = task
+        }
+        return await task.value[id]
     }
 
     /// Единая загрузка постеров с сайта: пачки по 50, кэш на телефоне, два повтора при сбое.

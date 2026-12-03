@@ -102,6 +102,21 @@ struct UserContent: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .background(alignment: .top) { backdrop }
+    }
+
+    /// Размытый аватар как фон шапки, как у страниц тайтлов: уходит вместе с прокруткой.
+    private var backdrop: some View {
+        Color.clear
+            .frame(height: 560)
+            .overlay {
+                if let u = model.user.avatarURL { RemoteImage(urls: [u]).saturation(1.3).blur(radius: 40).opacity(0.85) }
+            }
+            .clipped()
+            .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
+            .padding(.horizontal, -20)
+            .offset(y: -150)
+            .allowsHitTesting(false)
     }
 
     // MARK: Вкладки
@@ -242,14 +257,13 @@ struct UserContent: View {
     private var hero: some View {
         VStack(spacing: 10) {
             Color(UIColor.tertiarySystemFill)
-                .frame(width: 108, height: 108)
+                .frame(width: 112, height: 112)
                 .overlay { if let u = model.user.avatarURL { RemoteImage(urls: [u]) } }
                 .clipShape(Circle())
-                .overlay(Circle().stroke(.white.opacity(0.85), lineWidth: 3))
-                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+                .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 3))
+                .shadow(color: .black.opacity(0.3), radius: 14, y: 6)
             Text(model.user.nickname)
-                .font(.title.weight(.heavy))
-                .foregroundStyle(.white)
+                .font(.system(size: 30, weight: .heavy))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
 
@@ -270,25 +284,14 @@ struct UserContent: View {
                 .buttonStyle(.glass)
             }
         }
-        .padding(.vertical, 26)
-        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
         .frame(maxWidth: .infinity)
-        .background {
-            // Размытый аватар как фон шапки
-            Color(UIColor.tertiarySystemFill)
-                .overlay { if let u = model.user.avatarURL { RemoteImage(urls: [u]) } }
-                .blur(radius: 36)
-                .scaleEffect(1.4)
-                .overlay(LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.55)],
-                                        startPoint: .top, endPoint: .bottom))
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
     }
 
     private func chip(_ text: String, _ icon: String) -> some View {
         Label(text, systemImage: icon)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.white)
             .lineLimit(1)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)

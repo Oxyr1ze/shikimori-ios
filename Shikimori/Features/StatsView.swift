@@ -4,6 +4,7 @@ import SwiftUI
 struct StatsView: View {
     let stats: UserStats
     @State private var kind: MediaKind = .anime
+    @State private var selected: String?
 
     private var key: String { kind == .anime ? "anime" : "manga" }
 
@@ -59,35 +60,34 @@ struct StatsView: View {
                         tile(favouriteScore.map(String.init) ?? "—", "частая оценка")
                     }
 
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(spacing: 18) {
-                            donut.frame(width: 132, height: 132)
-                            VStack(alignment: .leading, spacing: 6) {
-                                ForEach(statuses.prefix(3), id: \.name) { s in
-                                    HStack(spacing: 6) {
-                                        Circle().fill(color(s.name)).frame(width: 8, height: 8)
-                                        Text("\(percent(s.size))% · \(title(s.name))").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                }
-                            }
-                            Spacer(minLength: 0)
-                        }
+                    VStack(spacing: 16) {
+                        donut.frame(width: 190, height: 190)
                         VStack(spacing: 0) {
                             ForEach(Array(statuses.enumerated()), id: \.element.name) { i, s in
-                                HStack(spacing: 10) {
-                                    Circle().fill(color(s.name)).frame(width: 10, height: 10)
-                                    Text(title(s.name)).font(.subheadline)
-                                    Spacer()
-                                    Text("\(s.size)").font(.subheadline.weight(.bold))
-                                    Text("\(percent(s.size))%").font(.footnote).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.2)) { selected = selected == s.name ? nil : s.name }
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Circle().fill(color(s.name)).frame(width: 10, height: 10)
+                                        Text(title(s.name)).font(.subheadline)
+                                        Spacer()
+                                        Text("\(s.size)").font(.subheadline.weight(.bold))
+                                    }
+                                    .padding(.vertical, 11)
+                                    .padding(.horizontal, 10)
+                                    .background(selected == s.name ? color(s.name).opacity(0.18) : Color.clear,
+                                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.vertical, 11)
-                                if i < statuses.count - 1 { Divider() }
+                                .buttonStyle(.plain)
+                                if i < statuses.count - 1 && selected != s.name && selected != statuses[i + 1].name {
+                                    Divider().padding(.horizontal, 10)
+                                }
                             }
                         }
                     }
                     .padding(18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
 
                     if !scores.isEmpty {
@@ -128,15 +128,22 @@ struct StatsView: View {
                 let to = from + Double(s.size) / sum
                 Circle()
                     .trim(from: from + 0.003, to: max(from + 0.003, to - 0.003))
-                    .stroke(color(s.name), style: StrokeStyle(lineWidth: 18, lineCap: .butt))
+                    .stroke(color(s.name), style: StrokeStyle(lineWidth: selected == s.name ? 24 : 18, lineCap: .butt))
+                    .opacity(selected == nil || selected == s.name ? 1 : 0.28)
                     .rotationEffect(.degrees(-90))
             }
-            VStack(spacing: 0) {
-                Text("\(total)").font(.title2.weight(.heavy))
-                Text("тайтлов").font(.caption2).foregroundStyle(.secondary)
+            VStack(spacing: 2) {
+                if let sel = statuses.first(where: { $0.name == selected }) {
+                    Text("\(sel.size)").font(.system(size: 34, weight: .heavy))
+                    Text("\(title(sel.name)) · \(percent(sel.size))%").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("\(total)").font(.system(size: 34, weight: .heavy))
+                    Text("тайтлов").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
-        .padding(9)
+        .padding(12)
+        .animation(.easeInOut(duration: 0.2), value: selected)
     }
 
     private func summary(_ value: String, _ label: String) -> some View {

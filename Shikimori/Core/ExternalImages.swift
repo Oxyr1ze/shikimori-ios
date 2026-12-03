@@ -9,10 +9,17 @@ enum ExternalImages {
     /// kind: anime, manga, characters, people
     static func url(_ kind: String, _ id: Int) -> URL? { URL(string: "\(scheme)://\(kind)/\(id)") }
 
+    /// Постер самого сайта (GraphQL), запрашивается пачками: shikifb://site-characters/123
+    static func sitePoster(_ kind: String, _ id: Int) -> URL? { URL(string: "\(scheme)://site-\(kind)/\(id)") }
+
     static func isFallback(_ url: URL) -> Bool { url.scheme == scheme }
 
     static func resolve(_ url: URL) async -> URL? {
         guard let kind = url.host, let id = Int(url.lastPathComponent) else { return nil }
+        if kind.hasPrefix("site-") {
+            let field = ["anime": "animes", "manga": "mangas"][String(kind.dropFirst(5))] ?? String(kind.dropFirst(5))
+            return await AuthManager.shared.sitePoster(field: field, id: id)?.anyURL
+        }
         return await Resolver.shared.resolve(kind: kind, id: id)
     }
 
@@ -116,35 +123,6 @@ enum ExternalImages {
                               let attrs = inc.first?["attributes"] as? [String: Any],
                               let poster = attrs["posterImage"] as? [String: Any] else { return nil }
                         return (poster["large"] as? String) ?? (poster["original"] as? String)
-                    })
-                }
-            }
-            if kind == "characters" || kind == "people" {
-                // 0. Сам сайт: тот же постер, что показан на странице (GraphQL), затем og:image страницы
-                if var r = get("\(ShikiConfig.host)/api/graphql", headers: ["Content-Type": "application/json", "Accept": "application/json", "User-Agent": ShikiConfig.userAgent]) {
-                    r.httpMethod = "POST"
-                    let q = "{ \(kind)(ids: [\(id)], limit: 1) { id poster { originalUrl mainUrl previewUrl mainAltUrl previewAltUrl } } }"
-                    r.httpBody = try? JSONSerialization.data(withJSONObject: ["query": q])
-                    list.append(Source(request: r) { data in
-                        guard let root = self.json(data) as? [String: Any],
-                              let d = root["data"] as? [String: Any],
-                              let rows = d[kind] as? [[String: Any]],
-                              let p = rows.first?["poster"] as? [String: Any] else { return nil }
-                        return (p["mainUrl"] as? String) ?? (p["originalUrl"] as? String) ?? (p["previewUrl"] as? String) ?? (p["mainAltUrl"] as? String)
-                    })
-                }
-                let sitePage = kind == "characters" ? "characters" : "people"
-                if let r = get("\(ShikiConfig.host)/\(sitePage)/\(id)", headers: ["User-Agent": ShikiConfig.userAgent]) {
-                    list.append(Source(request: r) { data in
-                        let html = String(decoding: data, as: UTF8.self)
-                        for marker in ["property=\"og:image\" content=\"", "itemprop='image' content='", "itemprop=\"image\" content=\""] {
-                            guard let range = html.range(of: marker) else { continue }
-                            let rest = html[range.upperBound...]
-                            guard let end = rest.firstIndex(where: { $0 == "\"" || $0 == "'" }) else { continue }
-                            let s = String(rest[..<end])
-                            if s.hasPrefix("http"), !s.contains("missing") { return s }
-                        }
-                        return nil
                     })
                 }
             }

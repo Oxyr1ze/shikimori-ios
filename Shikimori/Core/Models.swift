@@ -46,6 +46,7 @@ struct PosterURLs: Codable, Hashable {
     var preview: String?
     /// Лёгкая картинка для списков (её же просят карточки), используется для предзагрузки.
     var listURL: URL? { (main ?? preview).flatMap(absoluteURL) }
+    var anyURL: URL? { (main ?? original ?? preview).flatMap(absoluteURL) }
 }
 
 private func urlList(_ paths: [String?]) -> [URL] {
@@ -88,10 +89,17 @@ struct Media: Codable, Identifiable, Hashable {
     }
     /// Крупный постер: варианты по порядку, пока один не загрузится.
     var posterCandidates: [URL] {
-        urlList([posterURLs?.original, posterURLs?.main, image?.original]) + fallbackURLs
+        urlList([posterURLs?.original, posterURLs?.main]) + siteURLs + urlList([image?.original]) + fallbackURLs
     }
     var thumbCandidates: [URL] {
-        urlList([posterURLs?.main, posterURLs?.preview, image?.original, image?.preview]) + fallbackURLs
+        urlList([posterURLs?.main, posterURLs?.preview]) + siteURLs + urlList([image?.original, image?.preview]) + fallbackURLs
+    }
+    /// Постер сайта, если его адрес ещё не известен (запрашивается пачками).
+    var siteURLs: [URL] {
+        guard posterURLs == nil else { return [] }
+        let mangaKinds: Set<String> = ["manga", "manhwa", "manhua", "one_shot", "doujin", "light_novel", "novel"]
+        let isManga = (kind.map { mangaKinds.contains($0) } ?? false) || (episodes == nil && (chapters != nil || volumes != nil))
+        return ExternalImages.sitePoster(isManga ? "manga" : "anime", id).map { [$0] } ?? []
     }
     /// Запасная картинка с MyAnimeList (номера совпадают).
     var fallbackURLs: [URL] {
@@ -175,12 +183,15 @@ struct CastPerson: Codable, Hashable {
         return c
     }
     var imageURLs: [URL] {
-        // Картинка с сайта известна: сначала лёгкий размер (быстро), затем оригинал, без других картинок
+        let mal = fbKind.flatMap { ExternalImages.url($0, id) }.map { [$0] } ?? []
+        // Картинка с сайта известна: сначала лёгкий размер (быстро), затем оригинал
         if gqlFixed == true {
             let site = urlList([image?.preview, image?.original, image?.x96])
-            if !site.isEmpty { return site + (fbKind.flatMap { ExternalImages.url($0, id) }.map { [$0] } ?? []) }
+            if !site.isEmpty { return site + mal }
         }
-        return urlList([image?.original, image?.preview, image?.x96]) + (fbKind.flatMap { ExternalImages.url($0, id) }.map { [$0] } ?? [])
+        // Порядок: постер сайта (как на страницах), старая картинка из API, затем MyAnimeList
+        let site = fbKind.flatMap { ExternalImages.sitePoster($0, id) }.map { [$0] } ?? []
+        return site + urlList([image?.original, image?.preview, image?.x96]) + mal
     }
 }
 
@@ -343,8 +354,12 @@ struct MediaDetail: Codable, Identifiable {
     var posterCandidates: [URL] {
         let mangaKinds: Set<String> = ["manga", "manhwa", "manhua", "one_shot", "doujin", "light_novel", "novel"]
         let isManga = (kind.map { mangaKinds.contains($0) } ?? false) || (episodes == nil && (chapters != nil || volumes != nil))
-        return urlList([posterURLs?.original, posterURLs?.main, image?.original])
+        return urlList([posterURLs?.original, posterURLs?.main]) + siteURLs(isManga) + urlList([image?.original])
             + (ExternalImages.url(isManga ? "manga" : "anime", id).map { [$0] } ?? [])
+    }
+    private func siteURLs(_ isManga: Bool) -> [URL] {
+        guard posterURLs == nil else { return [] }
+        return ExternalImages.sitePoster(isManga ? "manga" : "anime", id).map { [$0] } ?? []
     }
     /// Лёгкие адреса (те же, что у карточек в списках): уже могут лежать на телефоне.
     var thumbCandidates: [URL] {
@@ -659,7 +674,7 @@ struct CharacterDetail: Codable {
     }
     var posterURLs: [URL] {
         if let g = gqlPoster, g.original != nil || g.main != nil { return urlList([g.original, g.main, g.preview]) + (ExternalImages.url("characters", id).map { [$0] } ?? []) }
-        return urlList([image?.original, image?.preview, image?.x96]) + (ExternalImages.url("characters", id).map { [$0] } ?? [])
+        return (ExternalImages.sitePoster("characters", id).map { [$0] } ?? []) + urlList([image?.original, image?.preview, image?.x96]) + (ExternalImages.url("characters", id).map { [$0] } ?? [])
     }
 }
 
@@ -704,7 +719,7 @@ struct PersonDetail: Codable {
     }
     var posterURLs: [URL] {
         if let g = gqlPoster, g.original != nil || g.main != nil { return urlList([g.original, g.main, g.preview]) + (ExternalImages.url("people", id).map { [$0] } ?? []) }
-        return urlList([image?.original, image?.preview, image?.x96]) + (ExternalImages.url("people", id).map { [$0] } ?? [])
+        return (ExternalImages.sitePoster("people", id).map { [$0] } ?? []) + urlList([image?.original, image?.preview, image?.x96]) + (ExternalImages.url("people", id).map { [$0] } ?? [])
     }
 }
 
