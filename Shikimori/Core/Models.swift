@@ -346,6 +346,10 @@ struct MediaDetail: Codable, Identifiable {
         return urlList([posterURLs?.original, posterURLs?.main, image?.original])
             + (ExternalImages.url(isManga ? "manga" : "anime", id).map { [$0] } ?? [])
     }
+    /// Лёгкие адреса (те же, что у карточек в списках): уже могут лежать на телефоне.
+    var thumbCandidates: [URL] {
+        urlList([posterURLs?.main, posterURLs?.preview, image?.original, image?.preview])
+    }
     var scoreText: String? {
         guard let s = score, let v = Double(s), v > 0 else { return nil }
         return String(format: "%.2f", v)
