@@ -169,7 +169,7 @@ struct CastPerson: Codable, Hashable {
         // Картинка с сайта известна: сначала лёгкий размер (быстро), затем оригинал, без других картинок
         if gqlFixed == true {
             let site = urlList([image?.preview, image?.original, image?.x96])
-            if !site.isEmpty { return site }
+            if !site.isEmpty { return site + (fbKind.flatMap { ExternalImages.url($0, id) }.map { [$0] } ?? []) }
         }
         return urlList([image?.original, image?.preview, image?.x96]) + (fbKind.flatMap { ExternalImages.url($0, id) }.map { [$0] } ?? [])
     }
@@ -645,7 +645,7 @@ struct CharacterDetail: Codable {
         return name ?? ""
     }
     var posterURLs: [URL] {
-        if let g = gqlPoster, g.original != nil || g.main != nil { return urlList([g.original, g.main, g.preview]) }
+        if let g = gqlPoster, g.original != nil || g.main != nil { return urlList([g.original, g.main, g.preview]) + (ExternalImages.url("characters", id).map { [$0] } ?? []) }
         return urlList([image?.original, image?.preview, image?.x96]) + (ExternalImages.url("characters", id).map { [$0] } ?? [])
     }
 }
@@ -690,7 +690,7 @@ struct PersonDetail: Codable {
         return name ?? ""
     }
     var posterURLs: [URL] {
-        if let g = gqlPoster, g.original != nil || g.main != nil { return urlList([g.original, g.main, g.preview]) }
+        if let g = gqlPoster, g.original != nil || g.main != nil { return urlList([g.original, g.main, g.preview]) + (ExternalImages.url("people", id).map { [$0] } ?? []) }
         return urlList([image?.original, image?.preview, image?.x96]) + (ExternalImages.url("people", id).map { [$0] } ?? [])
     }
 }
