@@ -353,6 +353,8 @@
 
 **0.10.17**: Почта через SafariSheet (SFSafariViewController) на /{nick}/messages/news; MailView/SiteWebView удалены (WKWebView показывал пустой экран, причина не установлена). Ждёт проверки на iPhone.
 
+**0.11.5**: imageURLs: запасные картинки, если GraphQL-картинка пуста (раньше gqlFixed отключал запасные); PersonRow вместо PersonCellView, полные списки персонажей и создателей строками. Ждёт проверки на iPhone.
+
 **0.11.4**: enrichRoles (GraphQL poster для ролей тайтла), создатели списком, подсветка текущего, порядок статусов RateStatus.listOrder. Ждёт проверки на iPhone.
 
 **0.11.3**: кнопки списка вернулись к glassProminent; вкладки Люди (круглые портреты), Связанное (одна карточка), Оценки. Ждёт проверки на iPhone.

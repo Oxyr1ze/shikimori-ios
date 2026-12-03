@@ -1,28 +1,28 @@
 import SwiftUI
 
 /// Карточка человека или персонажа: круглое фото, имя и необязательная подпись.
-struct PersonCellView: View {
+struct PersonRow: View {
     let person: CastPerson
     var subtitle: String? = nil
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Color(UIColor.tertiarySystemFill)
-                .frame(width: 54, height: 54)
+                .frame(width: 48, height: 48)
                 .overlay { RemoteImage(urls: person.imageURLs, placeholder: "person.fill") }
                 .clipShape(Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text(person.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                Text(person.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.vertical, 9)
+        .padding(.horizontal, 12)
+        .contentShape(Rectangle())
     }
 }
 
@@ -47,14 +47,16 @@ struct TitleCharactersScreen: View {
     let roles: [Role]
 
     private func grid(_ list: [Role]) -> some View {
-        LazyVGrid(columns: twoColumns, spacing: 10) {
-            ForEach(list) { role in
+        LazyVStack(spacing: 0) {
+            ForEach(Array(list.enumerated()), id: \.offset) { i, role in
                 if let c = role.character {
-                    NavigationLink { CharacterView(id: c.id) } label: { PersonCellView(person: c) }
+                    NavigationLink { CharacterView(id: c.id) } label: { PersonRow(person: c) }
                         .buttonStyle(.plain)
+                    if i < list.count - 1 { Divider().padding(.leading, 72) }
                 }
             }
         }
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     var body: some View {
@@ -86,16 +88,19 @@ struct TitleStaffScreen: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: twoColumns, spacing: 10) {
-                ForEach(roles.staffSorted) { role in
+            let staff = roles.staffSorted
+            LazyVStack(spacing: 0) {
+                ForEach(Array(staff.enumerated()), id: \.offset) { i, role in
                     if let p = role.person {
                         NavigationLink { PersonView(id: p.id) } label: {
-                            PersonCellView(person: p, subtitle: role.staffRolesText)
+                            PersonRow(person: p, subtitle: role.staffRolesText)
                         }
                         .buttonStyle(.plain)
+                        if i < staff.count - 1 { Divider().padding(.leading, 72) }
                     }
                 }
             }
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .padding(20)
             .padding(.bottom, 100)
         }

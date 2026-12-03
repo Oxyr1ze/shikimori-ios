@@ -1012,22 +1012,7 @@ struct TitleView: View {
                         ForEach(Array(shownStaff.enumerated()), id: \.offset) { i, role in
                             if let p = role.person {
                                 NavigationLink { PersonView(id: p.id) } label: {
-                                    HStack(spacing: 12) {
-                                        Color(UIColor.tertiarySystemFill)
-                                            .frame(width: 48, height: 48)
-                                            .overlay { RemoteImage(urls: p.imageURLs, placeholder: "person.fill") }
-                                            .clipShape(Circle())
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(p.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                            Text(role.staffRolesText)
-                                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                        }
-                                        Spacer(minLength: 0)
-                                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
-                                    }
-                                    .padding(.vertical, 9)
-                                    .padding(.horizontal, 12)
-                                    .contentShape(Rectangle())
+                                    PersonRow(person: p, subtitle: role.staffRolesText)
                                 }
                                 .buttonStyle(.plain)
                                 if i < shownStaff.count - 1 { Divider().padding(.leading, 72) }

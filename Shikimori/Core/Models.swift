@@ -167,7 +167,10 @@ struct CastPerson: Codable, Hashable {
     }
     var imageURLs: [URL] {
         // Картинка с сайта известна: сначала лёгкий размер (быстро), затем оригинал, без других картинок
-        if gqlFixed == true { return urlList([image?.preview, image?.original, image?.x96]) }
+        if gqlFixed == true {
+            let site = urlList([image?.preview, image?.original, image?.x96])
+            if !site.isEmpty { return site }
+        }
         return urlList([image?.original, image?.preview, image?.x96]) + (fbKind.flatMap { ExternalImages.url($0, id) }.map { [$0] } ?? [])
     }
 }

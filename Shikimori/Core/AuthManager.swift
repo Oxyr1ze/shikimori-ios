@@ -525,8 +525,9 @@ final class AuthManager: ObservableObject {
         let people = await fetchPersonPosters(ids: Array(Set(roles.compactMap { $0.person?.id })), field: "people")
         return roles.map { role in
             var r = role
-            if let c = role.character, let p = chars[c.id] { r.character = fixed(c, p) }
-            if let c = role.person, let p = people[c.id] { r.person = fixed(c, p) }
+            func usable(_ p: PosterURLs) -> Bool { p.original != nil || p.main != nil || p.preview != nil }
+            if let c = role.character, let p = chars[c.id], usable(p) { r.character = fixed(c, p) }
+            if let c = role.person, let p = people[c.id], usable(p) { r.person = fixed(c, p) }
             return r
         }
     }
