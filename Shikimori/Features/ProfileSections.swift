@@ -25,6 +25,12 @@ private enum FavGroup: Identifiable {
 struct FavouritesSection: View {
     let fav: Favourites
     private let previewCount = 10
+    @State private var filter: String? = nil
+
+    static func hasContent(_ f: Favourites) -> Bool {
+        !(f.animes.isEmpty && f.mangas.isEmpty && f.ranobe.isEmpty && f.characters.isEmpty
+          && f.seyu.isEmpty && f.mangakas.isEmpty && f.producers.isEmpty && f.people.isEmpty)
+    }
 
     private var groups: [FavGroup] {
         [
@@ -40,10 +46,11 @@ struct FavouritesSection: View {
     }
 
     var body: some View {
-        let list = groups
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Избранное").font(.title2.weight(.heavy))
+        let all = groups
+        let list = all.filter { filter == nil || $0.title == filter }
+        if !all.isEmpty {
+            VStack(alignment: .leading, spacing: 20) {
+                if all.count > 1 { filterBar(all) }
                 ForEach(list) { group in
                     VStack(alignment: .leading, spacing: 10) {
                         NavigationLink { FavouritePage(group: group) } label: {
@@ -61,6 +68,30 @@ struct FavouritesSection: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func filterBar(_ all: [FavGroup]) -> some View {
+        HScroll {
+            HStack(spacing: 8) {
+                chip("Всё", nil)
+                ForEach(all) { chip($0.title, $0.title) }
+            }
+        }
+    }
+
+    private func chip(_ text: String, _ value: String?) -> some View {
+        let on = filter == value
+        return Button {
+            withAnimation(.easeInOut(duration: 0.15)) { filter = value }
+        } label: {
+            Text(text)
+                .font(.subheadline.weight(on ? .bold : .semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .foregroundStyle(on ? Color.white : Color.primary)
+                .background(on ? AnyShapeStyle(Theme.accent.opacity(0.85)) : AnyShapeStyle(Color.primary.opacity(0.1)), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -178,6 +209,59 @@ private func avatar(_ u: ShikiUser, _ size: CGFloat) -> some View {
         .frame(width: size, height: size)
         .overlay { if let url = u.avatarURL { RemoteImage(urls: [url]) } }
         .clipShape(Circle())
+}
+
+/// Список друзей с поиском (вкладка «Друзья» в профиле).
+struct FriendsList: View {
+    let friends: [ShikiUser]
+    @State private var search = ""
+
+    private var shown: [ShikiUser] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? friends : friends.filter { $0.nickname.localizedCaseInsensitiveContains(q) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if friends.count > 8 {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Поиск среди друзей", text: $search)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if !search.isEmpty {
+                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(Theme.card, in: Capsule())
+            }
+            if shown.isEmpty {
+                ContentUnavailableView("Никого не найдено", systemImage: "magnifyingglass").padding(.top, 20)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, f in
+                        NavigationLink { UserView(user: f) } label: {
+                            HStack(spacing: 14) {
+                                avatar(f, 48)
+                                Text(f.nickname).font(.body.weight(.semibold)).lineLimit(1)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                            }
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 14)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if i < shown.count - 1 { Divider().padding(.leading, 76) }
+                    }
+                }
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+        }
+    }
 }
 
 private struct FriendsPage: View {
@@ -317,20 +401,20 @@ struct ActivitySection: View {
     var body: some View {
         let items = history.prefix(12).compactMap(HistEntry.init).prefix(5)
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Недавняя активность").font(.title3.weight(.bold))
-                ForEach(Array(items)) { HistoryRow(item: $0) }
-                    .task { await HistoryPosters.shared.load(items.compactMap(\.target)) }
+            VStack(alignment: .leading, spacing: 12) {
                 NavigationLink { HistoryScreen(userID: userID, nickname: nickname) } label: {
-                    HStack {
-                        Label("История", systemImage: "clock.arrow.circlepath").font(.body.weight(.semibold))
+                    HStack(spacing: 6) {
+                        Text("Недавняя активность").font(.title3.weight(.bold))
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
                         Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
                     }
-                    .padding(16)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                VStack(spacing: 10) {
+                    ForEach(Array(items)) { HistoryRow(item: $0) }
+                }
+                .task { await HistoryPosters.shared.load(items.compactMap(\.target)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

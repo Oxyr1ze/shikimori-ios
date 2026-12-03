@@ -57,18 +57,22 @@ final class UserModel: ObservableObject {
     }
 }
 
+enum ProfileTab: String, CaseIterable {
+    case overview, stats, favourites, friends
+    var title: String {
+        switch self {
+        case .overview: return "Обзор"
+        case .stats: return "Статистика"
+        case .favourites: return "Избранное"
+        case .friends: return "Друзья"
+        }
+    }
+}
+
 /// Содержимое профиля. Одинаково для своего профиля и чужих.
 struct UserContent: View {
     @ObservedObject var model: UserModel
-
-    private var subtitle: String {
-        var parts: [String] = []
-        if let y = model.info?.fullYears, y > 0 { parts.append("\(y) \(yearsWord(y))") }
-        if let s = model.info?.sex {
-            if s == "male" { parts.append("мужской") } else if s == "female" { parts.append("женский") }
-        }
-        return parts.joined(separator: ", ")
-    }
+    @State private var tab: ProfileTab = .overview
 
     private func yearsWord(_ n: Int) -> String {
         let m10 = n % 10, m100 = n % 100
@@ -78,29 +82,159 @@ struct UserContent: View {
     }
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 16) {
             hero
-            counters
-
-            if let stats = model.info?.stats { StatsView(stats: stats) }
-
-            if let fav = model.favourites { FavouritesSection(fav: fav) }
-            FriendsSection(friends: model.friends)
-            UserClubsSection(clubs: model.clubs)
-            ActivitySection(userID: model.user.id, nickname: model.user.nickname, history: model.history)
-
-            // «О себе» внизу: короткий текст виден сразу, длинный сворачивается
-            if !model.aboutBlocks.isEmpty {
-                AboutCard(blocks: model.aboutBlocks)
+            statsBar
+            actions
+            tabBar
+            Group {
+                switch tab {
+                case .overview: overview
+                case .stats: statsTab
+                case .favourites: favouritesTab
+                case .friends: friendsTab
+                }
             }
-
-            commentsSection
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if model.loaded && model.info == nil {
                 Text("Не удалось загрузить профиль. Возможно, он закрыт или нет интернета.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+
+    // MARK: Вкладки
+
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ForEach(ProfileTab.allCases, id: \.self) { t in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) { tab = t }
+                } label: {
+                    Text(t.title)
+                        .font(.system(size: 13, weight: tab == t ? .heavy : .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                        .foregroundStyle(tab == t ? Color.white : Color.secondary)
+                        .background { if tab == t { Capsule().fill(Theme.accent.opacity(0.85)) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(Color.primary.opacity(0.1), in: Capsule())
+    }
+
+    @ViewBuilder
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !model.aboutBlocks.isEmpty { AboutCard(blocks: model.aboutBlocks) }
+            ActivitySection(userID: model.user.id, nickname: model.user.nickname, history: model.history)
+            UserClubsSection(clubs: model.clubs)
+            if model.aboutBlocks.isEmpty && model.history.isEmpty && model.clubs.isEmpty && model.loaded {
+                empty("Пока ничего нет", "person.crop.circle")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var statsTab: some View {
+        if let stats = model.info?.stats { StatsView(stats: stats) }
+        else if model.loaded { empty("Статистика недоступна", "chart.pie") }
+    }
+
+    @ViewBuilder
+    private var favouritesTab: some View {
+        if let fav = model.favourites, FavouritesSection.hasContent(fav) { FavouritesSection(fav: fav) }
+        else if model.loaded { empty("Избранного пока нет", "heart") }
+    }
+
+    @ViewBuilder
+    private var friendsTab: some View {
+        if model.friends.isEmpty { if model.loaded { empty("Друзей пока нет", "person.2") } }
+        else { FriendsList(friends: model.friends) }
+    }
+
+    private func empty(_ text: String, _ icon: String) -> some View {
+        ContentUnavailableView(text, systemImage: icon).padding(.top, 20)
+    }
+
+    // MARK: Показатели и кнопки
+
+    private func total(_ key: String) -> Int {
+        (model.info?.stats?.fullStatuses?[key] ?? []).reduce(0) { $0 + $1.size }
+    }
+
+    private var averageText: String? {
+        let all = (model.info?.stats?.scores?["anime"] ?? []).filter { (Int($0.name) ?? 0) > 0 }
+        let votes = all.reduce(0) { $0 + $1.value }
+        guard votes > 0 else { return nil }
+        let sum = all.reduce(0) { $0 + (Int($1.name) ?? 0) * $1.value }
+        return String(format: "%.2f", Double(sum) / Double(votes))
+    }
+
+    @ViewBuilder
+    private var statsBar: some View {
+        if model.info?.stats != nil {
+            HStack(spacing: 0) {
+                statCell("\(total("anime"))", "Аниме")
+                statDivider
+                statCell("\(total("manga"))", "Манга")
+                statDivider
+                statCell(averageText ?? "—", "Ср. оценка", star: averageText != nil)
+                statDivider
+                statCell("\(model.friends.count)", "Друзей")
+            }
+            .padding(.vertical, 12)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private var statDivider: some View {
+        Rectangle().fill(Color.primary.opacity(0.14)).frame(width: 1, height: 32)
+    }
+
+    private func statCell(_ value: String, _ label: String, star: Bool = false) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 4) {
+                if star { Image(systemName: "star.fill").font(.system(size: 14)).foregroundStyle(.yellow) }
+                Text(value).font(.system(size: 21, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 10) {
+            NavigationLink {
+                HistoryScreen(userID: model.user.id, nickname: model.user.nickname)
+            } label: {
+                actionLabel("История", "clock.arrow.circlepath")
+            }
+            .buttonStyle(.plain)
+            NavigationLink {
+                CommentsView(topicID: model.user.id, title: "Комментарии: \(model.user.nickname)",
+                             type: "User", canPost: false)
+            } label: {
+                actionLabel("Комментарии", "bubble.left.fill")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func actionLabel(_ text: String, _ icon: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).foregroundStyle(Theme.accent)
+            Text(text).font(.subheadline.weight(.bold))
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 48)
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 
     // MARK: Шапка
@@ -159,53 +293,6 @@ struct UserContent: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .glassEffect(.regular, in: Capsule())
-    }
-
-    // MARK: Счётчики
-
-    private func total(_ key: String) -> Int {
-        (model.info?.stats?.fullStatuses?[key] ?? []).reduce(0) { $0 + $1.size }
-    }
-
-    private var averageText: String? {
-        let all = (model.info?.stats?.scores?["anime"] ?? []).filter { (Int($0.name) ?? 0) > 0 }
-        let votes = all.reduce(0) { $0 + $1.value }
-        guard votes > 0 else { return nil }
-        let sum = all.reduce(0) { $0 + (Int($1.name) ?? 0) * $1.value }
-        return String(format: "%.2f", Double(sum) / Double(votes))
-    }
-
-    @ViewBuilder
-    private var counters: some View {
-        if model.info?.stats != nil {
-            HStack(spacing: 10) {
-                tile("\(total("anime"))", "Аниме", "play.rectangle.fill")
-                tile("\(total("manga"))", "Манга", "book.fill")
-                tile(averageText ?? "—", "Ср. оценка", "star.fill")
-                if !model.friends.isEmpty { tile("\(model.friends.count)", "Друзей", "person.2.fill") }
-            }
-        }
-    }
-
-    private func tile(_ value: String, _ label: String, _ icon: String) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: icon).font(.footnote).foregroundStyle(Theme.accent)
-            Text(value).font(.title3.weight(.heavy)).minimumScaleFactor(0.7).lineLimit(1)
-            Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private var commentsSection: some View {
-        NavigationLink {
-            CommentsView(topicID: model.user.id, title: "Комментарии: \(model.user.nickname)",
-                         type: "User", canPost: false)
-        } label: {
-            CountedCommentsLabel(userID: model.user.id)
-        }
-        .buttonStyle(.plain)
     }
 }
 

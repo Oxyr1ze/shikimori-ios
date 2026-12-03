@@ -15,8 +15,11 @@ struct StatsView: View {
         listStatusColor(status)
     }
 
+    /// Статусы в том же порядке, что на экране «Списки»: смотрю, запланировано, просмотрено, отложено, брошено, пересматриваю.
     private var statuses: [StatusStat] {
-        (stats.fullStatuses?[key] ?? []).filter { $0.size > 0 }
+        let order = RateStatus.listOrder.map(\.rawValue)
+        func rank(_ name: String) -> Int { order.firstIndex(of: name) ?? order.count }
+        return (stats.fullStatuses?[key] ?? []).filter { $0.size > 0 }.sorted { rank($0.name) < rank($1.name) }
     }
 
     private var total: Int { statuses.reduce(0) { $0 + $1.size } }
@@ -32,13 +35,15 @@ struct StatsView: View {
         return Double(sum) / Double(votes)
     }
 
+    private var favouriteScore: Int? {
+        scores.max { $0.value < $1.value }.flatMap { Int($0.name) }
+    }
+
     var body: some View {
         let hasAnime = !(stats.fullStatuses?["anime"] ?? []).allSatisfy { $0.size == 0 }
         let hasManga = !(stats.fullStatuses?["manga"] ?? []).allSatisfy { $0.size == 0 }
         if hasAnime || hasManga {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Статистика").font(.title3.weight(.bold))
-
+            VStack(alignment: .leading, spacing: 16) {
                 Picker("Раздел", selection: $kind) {
                     Text("Аниме").tag(MediaKind.anime)
                     Text("Манга и ранобэ").tag(MediaKind.manga)
@@ -48,34 +53,90 @@ struct StatsView: View {
                 if total == 0 {
                     Text("В этом разделе пока пусто").font(.footnote).foregroundStyle(.secondary)
                 } else {
+                    HStack(spacing: 10) {
+                        tile("\(total)", "в списках")
+                        tile(averageScore.map { String(format: "%.2f", $0) } ?? "—", "средняя оценка")
+                        tile(favouriteScore.map(String.init) ?? "—", "частая оценка")
+                    }
+
                     VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            summary("\(total)", "в списках")
-                            Divider().frame(height: 32)
-                            summary(averageScore.map { String(format: "%.2f", $0) } ?? "—", "средняя оценка")
+                        HStack(spacing: 18) {
+                            donut.frame(width: 132, height: 132)
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(statuses.prefix(3), id: \.name) { s in
+                                    HStack(spacing: 6) {
+                                        Circle().fill(color(s.name)).frame(width: 8, height: 8)
+                                        Text("\(percent(s.size))% · \(title(s.name))").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                            }
+                            Spacer(minLength: 0)
                         }
-
-                        SegmentedBar(segments: statuses.map { (color: color($0.name), count: $0.size) })
-
-                        VStack(spacing: 8) {
-                            ForEach(statuses, id: \.name) { s in
-                                HStack {
+                        VStack(spacing: 0) {
+                            ForEach(Array(statuses.enumerated()), id: \.element.name) { i, s in
+                                HStack(spacing: 10) {
                                     Circle().fill(color(s.name)).frame(width: 10, height: 10)
                                     Text(title(s.name)).font(.subheadline)
                                     Spacer()
-                                    Text("\(s.size)").font(.subheadline.weight(.semibold))
+                                    Text("\(s.size)").font(.subheadline.weight(.bold))
+                                    Text("\(percent(s.size))%").font(.footnote).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
                                 }
+                                .padding(.vertical, 11)
+                                if i < statuses.count - 1 { Divider() }
                             }
                         }
-
-                        if !scores.isEmpty { scoreBars }
                     }
-                    .padding(16)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+
+                    if !scores.isEmpty {
+                        scoreBars
+                            .padding(18)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func percent(_ n: Int) -> Int { total == 0 ? 0 : Int((Double(n) / Double(total) * 100).rounded()) }
+
+    private func tile(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.title2.weight(.heavy)).minimumScaleFactor(0.7).lineLimit(1)
+            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    /// Кольцо по статусам с общим числом в центре.
+    private var donut: some View {
+        let sizes = statuses.map(\.size)
+        let sum = Double(max(1, sizes.reduce(0, +)))
+        var starts: [Double] = []
+        var acc = 0.0
+        for v in sizes { starts.append(acc); acc += Double(v) / sum }
+        return ZStack {
+            Circle().stroke(Color.primary.opacity(0.08), lineWidth: 18)
+            ForEach(Array(statuses.enumerated()), id: \.element.name) { i, s in
+                let from = starts[i]
+                let to = from + Double(s.size) / sum
+                Circle()
+                    .trim(from: from + 0.003, to: max(from + 0.003, to - 0.003))
+                    .stroke(color(s.name), style: StrokeStyle(lineWidth: 18, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            }
+            VStack(spacing: 0) {
+                Text("\(total)").font(.title2.weight(.heavy))
+                Text("тайтлов").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(9)
     }
 
     private func summary(_ value: String, _ label: String) -> some View {
@@ -93,14 +154,14 @@ struct StatsView: View {
         })
         let maxValue = max(1, byScore.values.max() ?? 1)
         return VStack(alignment: .leading, spacing: 6) {
-            Text("Оценки").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Оценки").font(.headline.weight(.bold))
             ForEach((1...10).reversed(), id: \.self) { n in
                 let v = byScore[n] ?? 0
                 HStack(spacing: 8) {
                     Text("\(n)").font(.caption.weight(.semibold)).frame(width: 18, alignment: .trailing)
                     GeometryReader { geo in
                         Capsule()
-                            .fill(Theme.accent)
+                            .fill(Theme.accentGradient)
                             .frame(width: v == 0 ? 0 : max(4, geo.size.width * CGFloat(v) / CGFloat(maxValue)))
                     }
                     .frame(height: 8)
