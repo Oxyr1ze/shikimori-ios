@@ -68,6 +68,12 @@ final class TitleModel: ObservableObject {
                 group.addTask { @MainActor in
                     let v = await AuthManager.shared.roles(ref)
                     if !v.isEmpty { self.roles = v; DiskCache.save(v, key: "roles-\(base)") }
+                    // Настоящие картинки с сайта (как на страницах персонажей и людей): догружаются следом
+                    if !v.isEmpty {
+                        let rich = await AuthManager.shared.enrichRoles(v)
+                        self.roles = rich
+                        DiskCache.save(rich, key: "roles-\(base)")
+                    }
                 }
             }
             if stale("related-\(base)") || related.isEmpty {
@@ -466,7 +472,7 @@ struct TitleView: View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
                 Menu {
-                    ForEach(RateStatus.allCases) { st in
+                    ForEach(RateStatus.listOrder) { st in
                         Button { Task { await model.setStatus(st) } } label: {
                             Label(st.title(for: ref.kind), systemImage: st.icon)
                         }
@@ -993,6 +999,7 @@ struct TitleView: View {
                             }
                         }
                         .padding(.horizontal, 20)
+                        .padding(.vertical, 5)
                     }
                     .padding(.horizontal, -20)
                 }
@@ -1000,16 +1007,34 @@ struct TitleView: View {
             if !staff.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionLink(title: "Создатели (\(staff.count))") { TitleStaffScreen(roles: model.roles) }
-                    LazyVGrid(columns: cols, spacing: 10) {
-                        ForEach(staff.prefix(6)) { role in
+                    let shownStaff = Array(staff.prefix(6))
+                    VStack(spacing: 0) {
+                        ForEach(Array(shownStaff.enumerated()), id: \.offset) { i, role in
                             if let p = role.person {
                                 NavigationLink { PersonView(id: p.id) } label: {
-                                    PersonCellView(person: p, subtitle: role.staffRolesText)
+                                    HStack(spacing: 12) {
+                                        Color(UIColor.tertiarySystemFill)
+                                            .frame(width: 48, height: 48)
+                                            .overlay { RemoteImage(urls: p.imageURLs, placeholder: "person.fill") }
+                                            .clipShape(Circle())
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(p.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                            Text(role.staffRolesText)
+                                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        }
+                                        Spacer(minLength: 0)
+                                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                                    }
+                                    .padding(.vertical, 9)
+                                    .padding(.horizontal, 12)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                if i < shownStaff.count - 1 { Divider().padding(.leading, 72) }
                             }
                         }
                     }
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
             }
         }
@@ -1046,10 +1071,8 @@ struct TitleView: View {
             if !current { Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 10)
-        .padding(.horizontal, current ? 8 : 0)
-        .background {
-            if current { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent.opacity(0.14)) }
-        }
+        .padding(.horizontal, 12)
+        .background(current ? Theme.accent.opacity(0.14) : Color.clear)
         .contentShape(Rectangle())
     }
 
@@ -1058,11 +1081,11 @@ struct TitleView: View {
         VStack(spacing: 0) {
             ForEach(0..<count, id: \.self) { i in
                 row(i)
-                if i < count - 1 { Divider().padding(.leading, 58) }
+                if i < count - 1 { Divider().padding(.leading, 70) }
             }
         }
-        .padding(.horizontal, 12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder

@@ -513,6 +513,24 @@ final class AuthManager: ObservableObject {
         return result
     }
 
+    /// Персонажам и людям из ролей тайтла подставляет картинки с сайта (GraphQL poster), как на их страницах.
+    func enrichRoles(_ roles: [Role]) async -> [Role] {
+        func fixed(_ person: CastPerson, _ p: PosterURLs) -> CastPerson {
+            var c = person
+            c.image = ImageSet(original: p.original ?? p.main, preview: p.main ?? p.original, x96: p.preview ?? p.main, x48: p.preview ?? p.main)
+            c.gqlFixed = true
+            return c
+        }
+        let chars = await fetchPersonPosters(ids: Array(Set(roles.compactMap { $0.character?.id })), field: "characters")
+        let people = await fetchPersonPosters(ids: Array(Set(roles.compactMap { $0.person?.id })), field: "people")
+        return roles.map { role in
+            var r = role
+            if let c = role.character, let p = chars[c.id] { r.character = fixed(c, p) }
+            if let c = role.person, let p = people[c.id] { r.person = fixed(c, p) }
+            return r
+        }
+    }
+
     private func withPosters(_ list: [CastPerson], field: String) async -> [CastPerson] {
         guard !list.isEmpty else { return list }
         let posters = await fetchPersonPosters(ids: list.map(\.id), field: field)
