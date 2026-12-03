@@ -195,12 +195,8 @@ struct TitleView: View {
     @State private var viewer: ViewerState?
     @State private var playing: VideoItem?
     @State private var scrollY: CGFloat = 0
-    @State private var tabsTop: CGFloat = 10_000
     @State private var editingNote = false
     @State private var noteDraft = ""
-
-    /// Вкладки доехали до верха: показываем название и подложку панели.
-    private var stuck: Bool { tabsTop < 130 }
 
     var body: some View {
         // Размытый фон — подложка: он не влияет на размер страницы (раньше в горизонтальном положении,
@@ -225,16 +221,9 @@ struct TitleView: View {
         }
         .background(AppBackground())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(stuck ? .visible : .hidden, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             if let d = model.detail {
-                ToolbarItem(placement: .principal) {
-                    Text(d.title)
-                        .font(.headline.weight(.heavy))
-                        .lineLimit(1)
-                        .opacity(stuck ? 1 : 0)
-                        .animation(.easeInOut(duration: 0.2), value: stuck)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     FavouriteButton(
                         linkedType: ref.kind == .anime ? "Anime" : (ref.kind == .manga ? "Manga" : "Ranobe"),
@@ -270,7 +259,7 @@ struct TitleView: View {
 
     @ViewBuilder
     private func content(_ d: MediaDetail) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 header(d)
                 statsRow(d)
@@ -283,28 +272,25 @@ struct TitleView: View {
             .padding(.top, 8)
             .padding(.bottom, 16)
 
-            Section {
-                VStack(alignment: .leading, spacing: 16) {
-                    switch tab {
-                    case .info: infoTab(d)
-                    case .people: peopleTab
-                    case .links: linksTab
-                    case .ratings: ratingsTab(d)
-                    }
-                    if tab != .ratings {
-                        similarBlock
-                    }
-                    if let message = model.error {
-                        Text(message).font(.footnote).foregroundStyle(.red)
-                    }
+            tabBar
+            VStack(alignment: .leading, spacing: 16) {
+                switch tab {
+                case .info: infoTab(d)
+                case .people: peopleTab
+                case .links: linksTab
+                case .ratings: ratingsTab(d)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 100)
-            } header: {
-                tabBar
+                if tab != .ratings {
+                    similarBlock
+                }
+                if let message = model.error {
+                    Text(message).font(.footnote).foregroundStyle(.red)
+                }
             }
-        }
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 100)
+    }
     }
 
     // MARK: Шапка
@@ -322,6 +308,9 @@ struct TitleView: View {
         if let k = d.kind, !k.isEmpty { parts.append(kindTitle(k)) }
         if let y = d.airedOn?.prefix(4), y.count == 4 { parts.append(String(y)) }
         if ref.kind == .anime, let dur = d.duration, dur > 0 { parts.append("\(dur) мин.") }
+        if ref.kind == .anime, let rt = model.extras?.rating ?? d.rating, let label = SiteLabels.ageRating(rt) {
+            parts.append(label)
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -370,38 +359,43 @@ struct TitleView: View {
     private func statsRow(_ d: MediaDetail) -> some View {
         let votes = (model.extras?.scoresStats ?? []).reduce(0) { $0 + $1.count }
         var cells: [(value: String, caption: String, star: Bool)] = []
-        if let score = d.scoreText {
-            cells.append((score, votes > 0 ? "\(shortCount(votes)) оценок" : "Оценка", true))
-        }
+        var hasCounts = false
         if ref.kind == .anime {
             let total = d.episodes ?? 0
             let aired = d.episodesAired ?? 0
             if total > 0 && d.status == "ongoing" && aired > 0 {
-                cells.append(("\(aired) из \(total)", "Эпизоды", false))
+                cells.append(("\(aired) из \(total)", "Эпизоды", false)); hasCounts = true
             } else if total > 0 {
-                cells.append(("\(total)", "Эпизоды", false))
+                cells.append(("\(total)", "Эпизоды", false)); hasCounts = true
             } else if aired > 0 {
-                cells.append(("\(aired)", "Эпизоды", false))
-            }
-            if let rt = model.extras?.rating ?? d.rating, let label = SiteLabels.ageRating(rt) {
-                cells.append((label, "Возраст", false))
+                cells.append(("\(aired)", "Эпизоды", false)); hasCounts = true
+            } else {
+                cells.append(("—", "Эпизоды", false))
             }
         } else {
-            if let c = d.chapters, c > 0 { cells.append(("\(c)", "Главы", false)) }
-            if let v = d.volumes, v > 0 { cells.append(("\(v)", "Тома", false)) }
+            let c = d.chapters ?? 0
+            let v = d.volumes ?? 0
+            hasCounts = c > 0 || v > 0
+            cells.append((c > 0 ? "\(c)" : "—", "Главы", false))
+            cells.append((v > 0 ? "\(v)" : "—", "Тома", false))
         }
+        if let score = d.scoreText {
+            cells.insert((score, votes > 0 ? "\(shortCount(votes)) оценок" : "Оценка", true), at: 0)
+        }
+        // Нечего показывать (например, анонс без оценки и без числа серий): строку не рисуем
+        let show = d.scoreText != nil || hasCounts
         return Group {
-            if !cells.isEmpty {
+            if show {
                 HStack(spacing: 0) {
                     ForEach(Array(cells.enumerated()), id: \.offset) { i, c in
                         if i > 0 {
                             Rectangle().fill(Color.primary.opacity(0.14)).frame(width: 1).padding(.vertical, 2)
                         }
-                        VStack(spacing: 2) {
-                            HStack(spacing: 5) {
-                                if c.star { Image(systemName: "star.fill").foregroundStyle(.yellow).font(.subheadline) }
+                        VStack(spacing: 1) {
+                            HStack(spacing: 4) {
+                                if c.star { Image(systemName: "star.fill").foregroundStyle(.yellow).font(.footnote) }
                                 Text(c.value)
-                                    .font(.system(size: 21, weight: .heavy))
+                                    .font(.system(size: 19, weight: .heavy))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                             }
@@ -410,8 +404,8 @@ struct TitleView: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                .padding(.vertical, 12)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.vertical, 9)
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
         }
     }
@@ -441,7 +435,7 @@ struct TitleView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .background(Theme.warm.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -488,11 +482,11 @@ struct TitleView: View {
                             .font(.system(size: 18, weight: .heavy))
                         Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.heavy))
                     }
-                    .foregroundStyle(Theme.warmInk)
+                    .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 54)
-                    .background(Theme.warmGradient, in: Capsule())
-                    .shadow(color: Theme.warmDeep.opacity(0.4), radius: 14, y: 8)
+                    .background(Theme.accentGradient, in: Capsule())
+                    .shadow(color: Theme.accentDeep.opacity(0.4), radius: 14, y: 8)
                 }
                 .buttonStyle(.plain)
 
@@ -502,7 +496,7 @@ struct TitleView: View {
                     } label: {
                         Image(systemName: "bubble.left.and.bubble.right.fill")
                             .font(.title3)
-                            .foregroundStyle(Theme.warm)
+                            .foregroundStyle(Theme.accent)
                             .frame(width: 54, height: 54)
                             .contentShape(Circle())
                     }
@@ -527,7 +521,7 @@ struct TitleView: View {
                             }
                             if total > 0 {
                                 ProgressView(value: Double(min(done, total)), total: Double(total))
-                                    .tint(Theme.warm)
+                                    .tint(Theme.accent)
                                     .frame(maxWidth: 150)
                             }
                         }
@@ -593,9 +587,9 @@ struct TitleView: View {
         Button { Task { await action() } } label: {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .heavy))
-                .foregroundStyle(prominent ? Theme.warmInk : Color.primary)
+                .foregroundStyle(prominent ? Color.white : Color.primary)
                 .frame(width: 40, height: 40)
-                .background { if prominent { Circle().fill(Theme.warm) } }
+                .background { if prominent { Circle().fill(Theme.accent) } }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -635,8 +629,8 @@ struct TitleView: View {
                         .font(.system(size: 14, weight: tab == t ? .heavy : .semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 38)
-                        .foregroundStyle(tab == t ? Theme.warmInk : Color.secondary)
-                        .background { if tab == t { Capsule().fill(Theme.warmGradient) } }
+                        .foregroundStyle(tab == t ? Color.white : Color.secondary)
+                        .background { if tab == t { Capsule().fill(Theme.accentGradient) } }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -644,14 +638,7 @@ struct TitleView: View {
         }
         .padding(3)
         .background(Color.primary.opacity(0.1), in: Capsule())
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background {
-            Rectangle().fill(.ultraThinMaterial)
-                .opacity(stuck ? 1 : 0)
-                .animation(.easeInOut(duration: 0.2), value: stuck)
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tabsTop = $0 }
+        .padding(.horizontal, 20)
     }
 
     @ViewBuilder
@@ -1214,7 +1201,7 @@ struct ExpandableChipsCard: View {
 private struct WarmIconLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 8) {
-            configuration.icon.foregroundStyle(Theme.warm)
+            configuration.icon.foregroundStyle(Theme.accent)
             configuration.title
         }
     }

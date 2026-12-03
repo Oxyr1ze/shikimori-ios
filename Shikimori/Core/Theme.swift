@@ -24,12 +24,10 @@ enum Theme {
     static let card = Color(UIColor.secondarySystemBackground)
     /// Акцентный цвет приложения: системный синий.
     static let accent = dynamic(light: 0x007AFF, dark: 0x0A84FF)
-    /// Тёплый янтарный акцент страницы тайтла.
-    static let warm = Color(hex: 0xFFB066)
-    static let warmDeep = Color(hex: 0xFF7A45)
-    static let warmInk = Color(hex: 0x2A1305)
-    static var warmGradient: LinearGradient {
-        LinearGradient(colors: [warm, warmDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// Градиент главных кнопок страницы тайтла: акцентный синий.
+    static let accentDeep = Color(hex: 0x0060DF)
+    static var accentGradient: LinearGradient {
+        LinearGradient(colors: [accent, accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
