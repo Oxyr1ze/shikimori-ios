@@ -92,6 +92,22 @@ enum ExternalImages {
                 for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
                 return r
             }
+            if kind == "characters" || kind == "people" {
+                // 0. Сам Shikimori: в списке ролей тайтла у новых персонажей и людей картинки бывают устаревшими,
+                // а в их собственном профиле (/api/characters/ID, /api/people/ID) картинка уже есть
+                if let r = get("\(ShikiConfig.host)/api/\(kind)/\(id)", headers: ["User-Agent": ShikiConfig.userAgent, "Accept": "application/json"]) {
+                    list.append(Source(request: r) { data in
+                        guard let root = self.json(data) as? [String: Any],
+                              let img = root["image"] as? [String: Any] else { return nil }
+                        for key in ["original", "preview", "x96"] {
+                            if let path = img[key] as? String, !path.isEmpty, !path.contains("missing_") {
+                                return path.hasPrefix("http") ? path : ShikiConfig.host + path
+                            }
+                        }
+                        return nil
+                    })
+                }
+            }
             if kind == "anime" || kind == "manga" {
                 // 1. AniList (ищет по номеру MyAnimeList)
                 let type = kind == "anime" ? "ANIME" : "MANGA"
