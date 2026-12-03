@@ -253,7 +253,7 @@ struct TitleView: View {
     private func backdrop(_ d: MediaDetail) -> some View {
         Color.clear
             .frame(height: 560)
-            .overlay { RemoteImage(urls: d.posterCandidates).saturation(1.3).blur(radius: 40).opacity(0.85) }
+            .overlay { RemoteImage(urls: d.thumbCandidates).saturation(1.3).blur(radius: 40).opacity(0.85) }
             .clipped()
             .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
             .ignoresSafeArea(edges: [.top, .horizontal])
@@ -325,7 +325,7 @@ struct TitleView: View {
             Button {
                 viewer = ViewerState(images: [d.posterCandidates], index: 0)
             } label: {
-                PosterView(urls: d.posterCandidates, radius: 24)
+                PosterView(urls: d.posterCandidates, radius: 24, preview: d.thumbCandidates)
                     .frame(width: 180)
                     .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
             }

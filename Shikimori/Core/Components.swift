@@ -16,6 +16,7 @@ enum ImageCache {
         let cfg = URLSessionConfiguration.default
         cfg.urlCache = nil
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.httpMaximumConnectionsPerHost = 10
         return URLSession(configuration: cfg)
     }()
 
@@ -104,7 +105,38 @@ enum ImageCache {
         return img
     }
 
+    private static let inflight = InflightTable()
+    private actor InflightTable {
+        var tasks: [String: Task<UIImage?, Never>] = [:]
+        func task(_ key: String, make: @escaping @Sendable () -> Task<UIImage?, Never>) -> Task<UIImage?, Never> {
+            if let t = tasks[key] { return t }
+            let t = make()
+            tasks[key] = t
+            return t
+        }
+        func finish(_ key: String) { tasks[key] = nil }
+    }
+
+    /// Одинаковые запросы (одна картинка в нескольких местах экрана) скачиваются один раз.
     static func fetch(_ original: URL, maxPixel: CGFloat? = nil) async -> UIImage? {
+        let key = memKey(original, maxPixel) as String
+        let t = await inflight.task(key) { Task { await load(original, maxPixel: maxPixel) } }
+        let img = await t.value
+        await inflight.finish(key)
+        return img
+    }
+
+    /// Прогрев: скачать картинки заранее, чтобы при прокрутке они появлялись сразу.
+    static func prefetch(_ urls: [URL], maxPixel: CGFloat? = 720) {
+        Task.detached(priority: .utility) {
+            for u in urls where inMemory(u, maxPixel: maxPixel) == nil {
+                if Task.isCancelled { return }
+                _ = await fetch(u, maxPixel: maxPixel)
+            }
+        }
+    }
+
+    private static func load(_ original: URL, maxPixel: CGFloat? = nil) async -> UIImage? {
         // запасной адрес (shikifb://…) сначала превращаем в настоящий
         var url = original
         if ExternalImages.isFallback(original) {
@@ -119,7 +151,7 @@ enum ImageCache {
         }
         var loaded: Data?
         for attempt in 0..<2 {
-            var req = URLRequest(url: url, timeoutInterval: 25)
+            var req = URLRequest(url: url, timeoutInterval: attempt == 0 ? 12 : 25)
             if attempt == 0 {
                 req.setValue(ShikiConfig.userAgent, forHTTPHeaderField: "User-Agent")
             } else {
@@ -151,6 +183,8 @@ struct RemoteImage: View {
     var placeholder: String? = nil
     /// Наибольшая сторона в пикселях (для лент и сеток хватает 720; полноэкранные просмотрщики грузят оригинал отдельно).
     var maxPixel: CGFloat? = 720
+    /// Лёгкие адреса, которые могут уже лежать на телефоне: показываются сразу, пока грузится основная картинка.
+    var preview: [URL] = []
     @State private var image: UIImage?
     @State private var failed = false
 
@@ -166,6 +200,15 @@ struct RemoteImage: View {
         }
         .task(id: urls) {
             failed = false
+            if image == nil, urls.first.flatMap({ ImageCache.inMemory($0, maxPixel: maxPixel) }) == nil {
+                for u in preview where u != urls.first {
+                    let m = maxPixel
+                    if let c = await Task.detached(priority: .userInitiated, operation: { ImageCache.cached(u, maxPixel: m) }).value {
+                        image = c
+                        break
+                    }
+                }
+            }
             for u in urls {
                 let real: URL?
                 if ExternalImages.isFallback(u) { real = await ExternalImages.resolve(u) } else { real = u }
@@ -211,11 +254,12 @@ struct PosterView: View {
     var placeholder: String = "film"
     /// Ключ для отметки «в моём списке» (RateStore.key / Media.rateKey).
     var rateKey: String? = nil
+    var preview: [URL] = []
 
     var body: some View {
         Color(UIColor.tertiarySystemFill)
             .aspectRatio(2.0 / 3.0, contentMode: .fit)
-            .overlay { RemoteImage(urls: urls, placeholder: placeholder) }
+            .overlay { RemoteImage(urls: urls, placeholder: placeholder, preview: preview) }
             .overlay { RateBadge(key: rateKey) }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }

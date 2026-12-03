@@ -494,6 +494,9 @@ final class AuthManager: ObservableObject {
             }
         }
         if changed { savePosterCache() }
+        // Заранее скачиваем лёгкие картинки первых элементов: при прокрутке они появятся сразу
+        let warm = ids.prefix(30).compactMap { result[$0] }.compactMap(\.listURL)
+        if !warm.isEmpty { ImageCache.prefetch(warm) }
         return result
     }
 

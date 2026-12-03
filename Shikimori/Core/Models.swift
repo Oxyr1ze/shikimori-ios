@@ -44,6 +44,8 @@ struct PosterURLs: Codable, Hashable {
     var original: String?
     var main: String?
     var preview: String?
+    /// Лёгкая картинка для списков (её же просят карточки), используется для предзагрузки.
+    var listURL: URL? { (main ?? preview).flatMap(absoluteURL) }
 }
 
 private func urlList(_ paths: [String?]) -> [URL] {
