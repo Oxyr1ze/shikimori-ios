@@ -353,6 +353,8 @@
 
 **0.10.17**: Почта через SafariSheet (SFSafariViewController) на /{nick}/messages/news; MailView/SiteWebView удалены (WKWebView показывал пустой экран, причина не установлена). Ждёт проверки на iPhone.
 
+**0.11.7**: fetchPersonPosters: ids как список [1, 2, 3] (у characters и people в GraphQL ids: [ID], app/graphql/queries/characters_query.rb и people_query.rb; строка «1,2,3» давала только первый id). У animes и mangas ids: String, там как было. Источник /api/characters|people/ID из ExternalImages убран. Ждёт проверки на iPhone.
+
 **0.11.6**: ExternalImages: для characters и people первым источником /api/characters|people/ID (image.original), потому что /roles у новых тайтлов отдаёт устаревшие картинки. Ждёт проверки на iPhone.
 
 **0.11.5**: imageURLs: запасные картинки, если GraphQL-картинка пуста (раньше gqlFixed отключал запасные); PersonRow вместо PersonCellView, полные списки персонажей и создателей строками. Ждёт проверки на iPhone.

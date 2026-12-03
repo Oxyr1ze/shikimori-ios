@@ -486,8 +486,9 @@ final class AuthManager: ObservableObject {
         while start < missing.count {
             let chunk = Array(missing[start..<min(start + 50, missing.count)])
             start += 50
-            let list = chunk.map(String.init).joined(separator: ",")
-            let query = "{ \(field)(ids: \"\(list)\", limit: 50) { id poster { originalUrl mainUrl previewUrl } } }"
+            // У characters и people параметр ids: [ID], это список; строка «1,2,3» читалась бы как одно число (вернулся бы только первый)
+            let list = chunk.map(String.init).joined(separator: ", ")
+            let query = "{ \(field)(ids: [\(list)], limit: 50) { id poster { originalUrl mainUrl previewUrl } } }"
             // при сбое (например, много запросов сразу) пробуем ещё раз
             var raw = try? await send("POST", "/api/graphql", json: ["query": query])
             if raw == nil {
