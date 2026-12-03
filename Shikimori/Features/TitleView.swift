@@ -479,16 +479,16 @@ struct TitleView: View {
                     HStack(spacing: 10) {
                         Image(systemName: RateStatus.icon(for: d.userRate?.status)).font(.headline)
                         Text(d.userRate == nil ? "Добавить в список" : RateStatus.title(for: d.userRate?.status, kind: ref.kind))
-                            .font(.system(size: 18, weight: .heavy))
-                        Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.heavy))
+                            .font(.system(size: 17, weight: .bold))
+                        Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color.primary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(Theme.accentGradient, in: Capsule())
-                    .shadow(color: Theme.accentDeep.opacity(0.4), radius: 14, y: 8)
+                    .frame(height: 52)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .glassEffect(.regular.tint(Theme.accent.opacity(0.45)).interactive(), in: .capsule)
 
                 if let topic = d.topicId {
                     NavigationLink {
@@ -587,13 +587,12 @@ struct TitleView: View {
         Button { Task { await action() } } label: {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .heavy))
-                .foregroundStyle(prominent ? Color.white : Color.primary)
+                .foregroundStyle(Color.primary)
                 .frame(width: 40, height: 40)
-                .background { if prominent { Circle().fill(Theme.accent) } }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(prominent ? .identity : .regular.interactive(), in: .circle)
+        .glassEffect(prominent ? .regular.tint(Theme.accent.opacity(0.45)).interactive() : .regular.interactive(), in: .circle)
         .accessibilityLabel(label)
     }
 
@@ -630,7 +629,7 @@ struct TitleView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 38)
                         .foregroundStyle(tab == t ? Color.white : Color.secondary)
-                        .background { if tab == t { Capsule().fill(Theme.accentGradient) } }
+                        .background { if tab == t { Capsule().fill(Theme.accent.opacity(0.85)) } }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -670,37 +669,6 @@ struct TitleView: View {
 
     // MARK: Вкладка «Инфо»
 
-    private func tile(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func chipsCard(_ label: String, _ names: [String]) -> some View {
-        if !names.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(label).font(.caption).foregroundStyle(.secondary)
-                FlowLayout(spacing: 6) {
-                    ForEach(Array(names.enumerated()), id: \.offset) { _, n in
-                        Text(n)
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(Color(UIColor.tertiarySystemFill), in: Capsule())
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-
     private func nextEpisodeText(_ iso: String) -> String? {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -712,44 +680,87 @@ struct TitleView: View {
         return out.string(from: date)
     }
 
-    private func shortFacts(_ d: MediaDetail) -> [(String, String)] {
-        let e = model.extras
-        var r: [(String, String)] = []
-        if let k = d.kind, !k.isEmpty { r.append(("Тип", kindTitle(k))) }
-        if ref.kind == .anime {
-            let total = d.episodes ?? 0
-            let aired = d.episodesAired ?? 0
-            if total > 0 || aired > 0 {
-                r.append(("Эпизоды", total > 0 && d.status == "ongoing" && aired > 0
-                          ? "\(aired) из \(total)" : (total > 0 ? "\(total)" : "\(aired)")))
-            }
-            if let dur = d.duration, dur > 0 { r.append(("Длительность", "\(dur) мин.")) }
-            if let rt = e?.rating ?? d.rating, let label = SiteLabels.ageRating(rt) { r.append(("Возраст", label)) }
-            if let o = e?.origin { r.append(("Первоисточник", SiteLabels.origin(o))) }
-        } else {
-            if let v = d.volumes, v > 0 { r.append(("Тома", "\(v)")) }
-            if let c = d.chapters, c > 0 { r.append(("Главы", "\(c)")) }
+    /// Крупная плитка факта (студия, первоисточник).
+    private func factTile(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 18, weight: .heavy))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        r.append(("Статус", releaseStatusTitle(d.status)))
-        r.append(("Дата начала", (d.airedOn ?? "").isEmpty ? "—" : ruDate(d.airedOn ?? "")))
-        r.append(("Дата завершения", (d.releasedOn ?? "").isEmpty ? "—" : ruDate(d.releasedOn ?? "")))
-        return r
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private func wideFacts(_ d: MediaDetail) -> [(String, String)] {
+    /// Одна карточка со строками «название — значение».
+    private func rowsCard(_ rows: [(String, String)]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(r.0).foregroundStyle(.secondary)
+                    Spacer(minLength: 12)
+                    Text(r.1).fontWeight(.semibold).multilineTextAlignment(.trailing)
+                }
+                .font(.subheadline)
+                .padding(.vertical, 12)
+                if i < rows.count - 1 { Divider() }
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func chipFlow(_ names: [String], tinted: Bool) -> some View {
+        FlowLayout(spacing: 8) {
+            ForEach(Array(names.enumerated()), id: \.offset) { _, n in
+                Text(n)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(tinted ? Theme.accent : Color.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(tinted ? Theme.accent.opacity(0.14) : Color(UIColor.tertiarySystemFill), in: Capsule())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chipsCard(_ label: String, _ names: [String]) -> some View {
+        if !names.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                chipFlow(names, tinted: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    /// Крупные плитки: студия или издатель, первоисточник.
+    private func headlineFacts(_ d: MediaDetail) -> [(String, String)] {
         let e = model.extras
         var r: [(String, String)] = []
-        if ref.kind == .anime, let next = e?.nextEpisodeAt, d.status == "ongoing", let t = nextEpisodeText(next) {
-            r.append(("Следующий эпизод", t))
-        }
         if ref.kind == .anime {
             let fromExtras = (e?.studios ?? []).compactMap(\.name)
             let names = fromExtras.isEmpty ? (d.studios ?? []).compactMap(\.name) : fromExtras
             if !names.isEmpty { r.append(("Студия", names.joined(separator: ", "))) }
+            if let o = e?.origin { r.append(("Первоисточник", SiteLabels.origin(o))) }
         } else if let p = e?.publishers?.compactMap(\.name), !p.isEmpty {
             r.append(("Издатель", p.joined(separator: ", ")))
         }
-        if let l = e?.licensors, !l.isEmpty { r.append(("Лицензировано", l.joined(separator: ", "))) }
+        return r
+    }
+
+    /// Остальные факты. Возраст, статус, эпизоды и оценка уже есть в шапке.
+    private func detailRows(_ d: MediaDetail) -> [(String, String)] {
+        var r: [(String, String)] = []
+        if let k = d.kind, !k.isEmpty { r.append(("Тип", kindTitle(k))) }
+        if ref.kind == .anime, let dur = d.duration, dur > 0 { r.append(("Длительность", "\(dur) мин.")) }
+        r.append(("Дата начала", (d.airedOn ?? "").isEmpty ? "—" : ruDate(d.airedOn ?? "")))
+        r.append(("Дата завершения", (d.releasedOn ?? "").isEmpty ? "—" : ruDate(d.releasedOn ?? "")))
         return r
     }
 
@@ -768,38 +779,61 @@ struct TitleView: View {
 
     @ViewBuilder
     private func infoTab(_ d: MediaDetail) -> some View {
-        let short = shortFacts(d)
-        let wide = wideFacts(d)
+        let heads = headlineFacts(d)
         VStack(alignment: .leading, spacing: 12) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
-                ForEach(Array(short.enumerated()), id: \.offset) { _, f in tile(f.0, f.1) }
+            if !heads.isEmpty {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Array(heads.enumerated()), id: \.offset) { _, f in factTile(f.0, f.1) }
+                }
             }
-            ForEach(Array(wide.enumerated()), id: \.offset) { _, f in tile(f.0, f.1) }
+            rowsCard(detailRows(d))
             chipsCard("Темы", (model.extras?.genres ?? []).filter { $0.kind == "theme" }.map(\.display))
             chipsCard("Аудитория", (model.extras?.genres ?? []).filter { $0.kind == "demographic" }.map(\.display))
-            if ref.kind == .anime {
-                ExpandableChipsCard(label: "Субтитры", names: model.extras?.fansubbers ?? [])
-                ExpandableChipsCard(label: "Озвучка", names: model.extras?.fandubbers ?? [])
-            }
-
-            let alts = alternativeList(d)
-            if !alts.isEmpty {
-                DisclosureGroup("Альтернативные названия") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(alts, id: \.self) { Text($0).font(.subheadline).textSelection(.enabled) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 6)
-                }
-                .font(.subheadline.weight(.semibold))
-                .tint(.secondary)
-                .padding(12)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-
+            foldCard(d)
             screenshotsRow(d)
             videosRow(d)
             externalLinks
+        }
+    }
+
+    /// Свёрнутые строки: озвучка и субтитры, лицензии, другие названия.
+    private func foldItems(_ d: MediaDetail) -> [(title: String, trailing: String?, body: AnyView)] {
+        let e = model.extras
+        let subs = e?.fansubbers ?? []
+        let dubs = e?.fandubbers ?? []
+        let lic = e?.licensors ?? []
+        let alts = alternativeList(d)
+        var items: [(title: String, trailing: String?, body: AnyView)] = []
+        if ref.kind == .anime && !subs.isEmpty {
+            items.append(("Субтитры", "\(subs.count)", AnyView(chipFlow(subs, tinted: false))))
+        }
+        if ref.kind == .anime && !dubs.isEmpty {
+            items.append(("Озвучка", "\(dubs.count)", AnyView(chipFlow(dubs, tinted: false))))
+        }
+        if !lic.isEmpty {
+            items.append(("Лицензировано", lic.count == 1 ? lic[0] : "\(lic.count)", AnyView(chipFlow(lic, tinted: false))))
+        }
+        if !alts.isEmpty {
+            items.append(("Альтернативные названия", nil, AnyView(
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(alts, id: \.self) { Text($0).font(.subheadline).textSelection(.enabled) }
+                })))
+        }
+        return items
+    }
+
+    @ViewBuilder
+    private func foldCard(_ d: MediaDetail) -> some View {
+        let items = foldItems(d)
+        if !items.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                    if i > 0 { Divider() }
+                    FoldRow(title: item.title, trailing: item.trailing) { item.body }
+                }
+            }
+            .padding(.horizontal, 16)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -1203,6 +1237,42 @@ private struct WarmIconLabel: LabelStyle {
         HStack(spacing: 8) {
             configuration.icon.foregroundStyle(Theme.accent)
             configuration.title
+        }
+    }
+}
+
+/// Раскрывающаяся строка внутри общей карточки.
+private struct FoldRow<Content: View>: View {
+    let title: String
+    var trailing: String?
+    @ViewBuilder var content: () -> Content
+    @State private var open = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    if let t = trailing {
+                        Text(t).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .padding(.vertical, 14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open {
+                content()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 14)
+            }
         }
     }
 }
