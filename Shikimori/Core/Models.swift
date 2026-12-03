@@ -165,6 +165,13 @@ struct CastPerson: Codable, Hashable {
         if let r = russian, !r.isEmpty { return r }
         return name ?? ""
     }
+    /// Копия с постером, как на сайте (GraphQL): запасные картинки после него нужны только при сбое загрузки.
+    func withPoster(_ p: PosterURLs) -> CastPerson {
+        var c = self
+        c.image = ImageSet(original: p.original ?? p.main, preview: p.main ?? p.original, x96: p.preview ?? p.main, x48: p.preview ?? p.main)
+        c.gqlFixed = true
+        return c
+    }
     var imageURLs: [URL] {
         // Картинка с сайта известна: сначала лёгкий размер (быстро), затем оригинал, без других картинок
         if gqlFixed == true {

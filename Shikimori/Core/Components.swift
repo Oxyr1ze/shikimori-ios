@@ -175,6 +175,14 @@ struct RemoteImage: View {
                     return
                 }
             }
+            // Одна автоматическая повторная попытка (сеть могла моргнуть); адреса-пустышки не повторяем
+            if !urls.isEmpty, !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                for u in urls where !ExternalImages.isFallback(u) {
+                    if Task.isCancelled { return }
+                    if let img = await ImageCache.fetch(u, maxPixel: maxPixel) { image = img; return }
+                }
+            }
             failed = true
         }
     }

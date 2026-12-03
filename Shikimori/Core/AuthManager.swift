@@ -50,8 +50,15 @@ final class AuthManager: ObservableObject {
 
     private let pacer = RequestPacer()
     // Картинки людей и персонажей запоминаются на диске: при следующем открытии показываются сразу
-    private var posterCache: [String: PosterURLs] = DiskCache.load([String: PosterURLs].self, key: "poster-cache-v1") ?? [:]
-    private func savePosterCache() { DiskCache.save(posterCache, key: "poster-cache-v1") }
+    /// Адреса постеров с сайта (GraphQL) хранятся на телефоне; через 14 дней перепроверяются (постер на сайте могли заменить).
+    private struct PosterEntry: Codable { var urls: PosterURLs; var at: Double }
+    private static let posterTTL: Double = 14 * 86400
+    private var posterStore: [String: PosterEntry] = DiskCache.load([String: PosterEntry].self, key: "poster-cache-v2") ?? [:]
+    private func savePosterCache() { DiskCache.save(posterStore, key: "poster-cache-v2") }
+    private func cachedPoster(_ key: String) -> PosterURLs? {
+        guard let e = posterStore[key], Date().timeIntervalSince1970 - e.at < Self.posterTTL else { return nil }
+        return e.urls
+    }
     private var refreshing: Task<Bool, Never>?
 
     var clientID: String { Keychain.get("client_id") }
@@ -371,10 +378,7 @@ final class AuthManager: ObservableObject {
             func fix(_ list: [CastPerson]) -> [CastPerson] {
                 list.map { person in
                     guard let p = posters[person.id] else { return person }
-                    var c = person
-                    c.image = ImageSet(original: p.original ?? p.main, preview: p.main ?? p.original, x96: p.preview ?? p.main, x48: p.preview ?? p.main)
-                    c.gqlFixed = true
-                    return c
+                    return person.withPoster(p)
                 }
             }
             fav.people = fix(fav.people); fav.mangakas = fix(fav.mangakas)
@@ -438,62 +442,39 @@ final class AuthManager: ObservableObject {
         return items
     }
 
+    /// Постеры тайтлов (GraphQL animes / mangas; у них ids это строка «1,2,3»).
     func fetchPosters(ids: [Int], kind: MediaKind) async -> [Int: PosterURLs] {
-        var result: [Int: PosterURLs] = [:]
-        var missing: [Int] = []
-        for id in ids {
-            if let cached = posterCache["\(kind.rawValue)-\(id)"] { result[id] = cached } else { missing.append(id) }
-        }
-        let field = kind == .anime ? "animes" : "mangas"
-        var start = 0
-        while start < missing.count {
-            let chunk = Array(missing[start..<min(start + 50, missing.count)])
-            start += 50
-            let list = chunk.map(String.init).joined(separator: ",")
-            let query = "{ \(field)(ids: \"\(list)\", limit: 50) { id poster { originalUrl mainUrl previewUrl } } }"
-            // при сбое (например, много запросов сразу) пробуем ещё раз
-            var raw = try? await send("POST", "/api/graphql", json: ["query": query])
-            if raw == nil {
-                try? await Task.sleep(nanoseconds: 700_000_000)
-                raw = try? await send("POST", "/api/graphql", json: ["query": query])
-            }
-            guard let data = raw,
-                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let dataObj = root["data"] as? [String: Any],
-                  let rows = dataObj[field] as? [[String: Any]] else { continue }
-            for row in rows {
-                let rawID = row["id"]
-                let id = (rawID as? Int) ?? Int((rawID as? String) ?? "")
-                guard let id, let p = row["poster"] as? [String: Any] else { continue }
-                let urls = PosterURLs(original: p["originalUrl"] as? String,
-                                      main: p["mainUrl"] as? String,
-                                      preview: p["previewUrl"] as? String)
-                posterCache["\(kind.rawValue)-\(id)"] = urls
-                result[id] = urls
-            }
-        }
-        return result
+        await fetchPosterBatch(ids: ids, field: kind == .anime ? "animes" : "mangas", idsAsList: false)
     }
 
-    /// Настоящие картинки персонажей и людей (GraphQL, поле poster): в списке избранного сайт отдаёт только маленькие миниатюры.
+    /// Настоящие картинки персонажей и людей (GraphQL characters / people; у них ids это список [ID]).
     func fetchPersonPosters(ids: [Int], field: String) async -> [Int: PosterURLs] {
+        await fetchPosterBatch(ids: ids, field: field, idsAsList: true)
+    }
+
+    /// Единая загрузка постеров с сайта: пачки по 50, кэш на телефоне, два повтора при сбое.
+    /// Пустые ответы не запоминаются: при следующем открытии запрос повторится.
+    private func fetchPosterBatch(ids: [Int], field: String, idsAsList: Bool) async -> [Int: PosterURLs] {
         var result: [Int: PosterURLs] = [:]
         var missing: [Int] = []
-        for id in ids {
-            if let cached = posterCache["\(field)-\(id)"] { result[id] = cached } else { missing.append(id) }
+        var seen = Set<Int>()
+        for id in ids where seen.insert(id).inserted {
+            if let cached = cachedPoster("\(field)-\(id)") { result[id] = cached } else { missing.append(id) }
         }
         var start = 0
+        var changed = false
         while start < missing.count {
             let chunk = Array(missing[start..<min(start + 50, missing.count)])
             start += 50
-            // У characters и people параметр ids: [ID], это список; строка «1,2,3» читалась бы как одно число (вернулся бы только первый)
-            let list = chunk.map(String.init).joined(separator: ", ")
-            let query = "{ \(field)(ids: [\(list)], limit: 50) { id poster { originalUrl mainUrl previewUrl } } }"
-            // при сбое (например, много запросов сразу) пробуем ещё раз
-            var raw = try? await send("POST", "/api/graphql", json: ["query": query])
-            if raw == nil {
-                try? await Task.sleep(nanoseconds: 700_000_000)
+            let argument = idsAsList
+                ? "[" + chunk.map(String.init).joined(separator: ", ") + "]"
+                : "\"" + chunk.map(String.init).joined(separator: ",") + "\""
+            let query = "{ \(field)(ids: \(argument), limit: 50) { id poster { originalUrl mainUrl previewUrl } } }"
+            var raw: Data?
+            for attempt in 0..<3 {
                 raw = try? await send("POST", "/api/graphql", json: ["query": query])
+                if raw != nil { break }
+                if attempt < 2 { try? await Task.sleep(nanoseconds: UInt64(600_000_000 * (attempt + 1))) }
             }
             guard let data = raw,
                   let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -506,22 +487,19 @@ final class AuthManager: ObservableObject {
                 let urls = PosterURLs(original: p["originalUrl"] as? String,
                                       main: p["mainUrl"] as? String,
                                       preview: p["previewUrl"] as? String)
-                posterCache["\(field)-\(id)"] = urls
+                guard urls.original != nil || urls.main != nil || urls.preview != nil else { continue }
+                posterStore["\(field)-\(id)"] = PosterEntry(urls: urls, at: Date().timeIntervalSince1970)
                 result[id] = urls
+                changed = true
             }
-            savePosterCache()
         }
+        if changed { savePosterCache() }
         return result
     }
 
     /// Персонажам и людям из ролей тайтла подставляет картинки с сайта (GraphQL poster), как на их страницах.
     func enrichRoles(_ roles: [Role]) async -> [Role] {
-        func fixed(_ person: CastPerson, _ p: PosterURLs) -> CastPerson {
-            var c = person
-            c.image = ImageSet(original: p.original ?? p.main, preview: p.main ?? p.original, x96: p.preview ?? p.main, x48: p.preview ?? p.main)
-            c.gqlFixed = true
-            return c
-        }
+        func fixed(_ person: CastPerson, _ p: PosterURLs) -> CastPerson { person.withPoster(p) }
         let chars = await fetchPersonPosters(ids: Array(Set(roles.compactMap { $0.character?.id })), field: "characters")
         let people = await fetchPersonPosters(ids: Array(Set(roles.compactMap { $0.person?.id })), field: "people")
         return roles.map { role in
@@ -538,10 +516,7 @@ final class AuthManager: ObservableObject {
         let posters = await fetchPersonPosters(ids: list.map(\.id), field: field)
         return list.map { person in
             guard let p = posters[person.id] else { return person }
-            var copy = person
-            copy.image = ImageSet(original: p.original ?? p.main, preview: p.main ?? p.original, x96: p.preview ?? p.main, x48: p.preview ?? p.main)
-            copy.gqlFixed = true
-            return copy
+            return person.withPoster(p)
         }
     }
 
