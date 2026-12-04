@@ -239,7 +239,6 @@ struct ListsView: View {
                         }
                         .tint(.primary)
                         .accessibilityLabel(gridMode ? "Показать списком" : "Показать плитками")
-                        sortMenu
                         filterMenu
                     }
                 }
@@ -390,27 +389,20 @@ struct ListsView: View {
         return r
     }
 
-    private var sortMenu: some View {
-        Menu {
-            Picker("Сортировка", selection: $sortRaw) {
-                ForEach(ListSort.allCases) { Text($0.title).tag($0.rawValue) }
-            }
-            Divider()
-            Picker("Порядок", selection: $descending) {
-                Text("По возрастанию").tag(false)
-                Text("По убыванию").tag(true)
-            }
-        } label: {
-            Image(systemName: "arrow.up.arrow.down")
-        }
-        .tint(.primary)
-        .accessibilityLabel("Сортировка: \(sort.title)")
-    }
-
     private var filterMenu: some View {
         let kinds = Array(Set(model.entries.compactMap { $0.media?.kind })).sorted { kindTitle($0) < kindTitle($1) }
         let years = Array(Set(model.entries.compactMap { $0.media?.yearText })).sorted(by: >)
         return Menu {
+            Menu("Сортировка") {
+                Picker("Сортировка", selection: $sortRaw) {
+                    ForEach(ListSort.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                Divider()
+                Picker("Порядок", selection: $descending) {
+                    Text("По возрастанию").tag(false)
+                    Text("По убыванию").tag(true)
+                }
+            }
             Menu("Тип") {
                 Picker("Тип", selection: $filter.kind) {
                     Text("Все").tag(String?.none)
@@ -439,7 +431,7 @@ struct ListsView: View {
             Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
         }
         .tint(.primary)
-        .accessibilityLabel("Фильтры")
+        .accessibilityLabel("Сортировка и фильтры")
     }
 
     // MARK: Вкладки статусов (названия как на сайте, у манги свои)
@@ -493,29 +485,6 @@ struct ListsView: View {
         }
     }
 
-    // MARK: Действия по долгому нажатию
-
-    @ViewBuilder
-    private func actions(_ entry: RateEntry) -> some View {
-        if canBump {
-            Button { Task { await model.bump(entry) } } label: {
-                Label(model.kind == .anime ? "Отметить серию" : "Отметить главу", systemImage: "plus")
-            }
-        }
-        Menu {
-            ForEach(RateStatus.listOrder.filter { $0 != model.status }) { s in
-                Button { Task { await model.move(entry, to: s) } } label: {
-                    Label(s.title(for: model.kind), systemImage: rateGlyph(s.rawValue))
-                }
-            }
-        } label: {
-            Label("Сменить статус", systemImage: "arrow.left.arrow.right")
-        }
-        Button(role: .destructive) { removeTarget = entry } label: {
-            Label("Убрать из списка", systemImage: "trash")
-        }
-    }
-
     // MARK: Плитка
 
     @ViewBuilder
@@ -527,23 +496,21 @@ struct ListsView: View {
         let color = listStatusColor(model.status.rawValue)
 
         VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .topLeading) {
             NavigationLink(value: MediaRef(id: media.id, kind: model.kind)) {
                 VStack(alignment: .leading, spacing: 6) {
                     PosterView(urls: media.thumbCandidates, radius: 18)
-                        .overlay(alignment: .bottom) {
-                            if total > 0 { RateBar(value: Double(done), total: Double(total), color: color, height: 5, onPoster: true) }
-                        }
                         .overlay(alignment: .topTrailing) {
                             if let sc = entry.score, sc > 0 {
                                 ScoreBadge(text: "\(sc)").padding(6)
                             }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     Text(media.title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
+                    if total > 0 {
+                        RateBar(value: Double(done), total: Double(total), color: color, height: 6, onPoster: false)
+                    }
                     Text(total > 0 ? "\(done) / \(total) \(unit)" : "\(done) \(unit)")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -551,16 +518,6 @@ struct ListsView: View {
                 }
             }
             .buttonStyle(.plain)
-            Menu { actions(entry) } label: {
-                Image(systemName: "ellipsis")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(.black.opacity(0.45), in: Circle())
-            }
-            .padding(6)
-            .accessibilityLabel("Действия")
-            }
             if canBump {
                 Button { Task { await model.bump(entry) } } label: {
                     Label(isAnime ? "Серия" : "Глава", systemImage: "plus").font(.caption.weight(.bold)).frame(maxWidth: .infinity)
