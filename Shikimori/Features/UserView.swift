@@ -102,21 +102,6 @@ struct UserContent: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .background(alignment: .top) { backdrop }
-    }
-
-    /// Размытый аватар как фон шапки, как у страниц тайтлов: уходит вместе с прокруткой.
-    private var backdrop: some View {
-        Color.clear
-            .frame(height: 560)
-            .overlay {
-                if let u = model.user.avatarURL { RemoteImage(urls: [u]).saturation(1.3).blur(radius: 40).opacity(0.85) }
-            }
-            .clipped()
-            .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
-            .padding(.horizontal, -20)
-            .offset(y: -150)
-            .allowsHitTesting(false)
     }
 
     // MARK: Вкладки
@@ -322,6 +307,7 @@ struct UserContent: View {
 /// Страница любого пользователя Shikimori.
 struct UserView: View {
     @StateObject private var model: UserModel
+    @State private var scrollY: CGFloat = 0
 
     init(user: ShikiUser) {
         _model = StateObject(wrappedValue: UserModel(user: user))
@@ -333,6 +319,12 @@ struct UserView: View {
                 .padding(20)
                 .padding(.bottom, 100)
         }
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top
+        } action: { _, new in
+            scrollY = max(0, new)
+        }
+        .background(alignment: .top) { ProfileBackdrop(avatarURL: model.user.avatarURL, scrollY: scrollY) }
         .background(AppBackground())
         .navigationTitle(model.user.nickname)
         .navigationBarTitleDisplayMode(.inline)
@@ -396,5 +388,25 @@ private struct CompactInfoLabel: LabelStyle {
             configuration.icon.imageScale(.small)
             configuration.title.lineLimit(1)
         }
+    }
+}
+
+
+/// Размытый аватар как фон шапки, как у страниц тайтлов: доходит до самого верха экрана и уходит с прокруткой.
+struct ProfileBackdrop: View {
+    let avatarURL: URL?
+    let scrollY: CGFloat
+
+    var body: some View {
+        Color.clear
+            .frame(height: 560)
+            .overlay {
+                if let u = avatarURL { RemoteImage(urls: [u]).saturation(1.3).blur(radius: 40).opacity(0.85) }
+            }
+            .clipped()
+            .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
+            .ignoresSafeArea(edges: [.top, .horizontal])
+            .offset(y: -scrollY)
+            .allowsHitTesting(false)
     }
 }

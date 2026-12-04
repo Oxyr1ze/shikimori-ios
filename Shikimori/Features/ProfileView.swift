@@ -45,6 +45,8 @@ struct ProfileView: View {
 private struct OwnProfileBody: View {
     @StateObject private var model: UserModel
 
+    @State private var scrollY: CGFloat = 0
+
     init(user: ShikiUser) {
         _model = StateObject(wrappedValue: UserModel(user: user))
     }
@@ -57,6 +59,12 @@ private struct OwnProfileBody: View {
             .padding(20)
             .padding(.bottom, 100)
         }
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top
+        } action: { _, new in
+            scrollY = max(0, new)
+        }
+        .background(alignment: .top) { ProfileBackdrop(avatarURL: model.user.avatarURL, scrollY: scrollY) }
         .task { await model.load() }
         .refreshable { await model.load() }
     }
