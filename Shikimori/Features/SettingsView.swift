@@ -91,7 +91,7 @@ struct SettingsView: View {
                         NavigationLink {
                             ImageDiagnosticsView()
                         } label: {
-                            row(icon: "stethoscope", title: "Диагностика картинок", detail: nil)
+                            row(icon: "stethoscope", title: "Диагностика", detail: nil)
                         }
                         .buttonStyle(.plain)
                     }
@@ -153,40 +153,68 @@ struct SettingsView: View {
 }
 
 
-/// Служебный экран: показывает, что отвечает сайт по картинкам (для разработчика).
+/// Служебный экран: показывает, что отвечает сайт (для разработчика). Отчёт можно скопировать или отправить.
 struct ImageDiagnosticsView: View {
-    @State private var text = "Нажмите «Проверить»."
+    @State private var text = "Нажмите кнопку ниже."
     @State private var running = false
+    @State private var progress = ""
+    @State private var hasReport = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Button {
-                    running = true
-                    text = "Проверяю…"
-                    Task {
-                        text = await AuthManager.shared.imageDiagnostics()
-                        running = false
-                    }
+                    start { await AppAudit.run { p in progress = p } }
                 } label: {
-                    Text(running ? "Идёт проверка…" : "Проверить").frame(maxWidth: .infinity)
+                    Text(running ? "Идёт проверка… \(progress)" : "Полная проверка приложения")
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(running)
+
+                Button {
+                    start { await AuthManager.shared.imageDiagnostics() }
+                } label: {
+                    Text("Только картинки избранного").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .disabled(running)
+
+                if hasReport {
+                    HStack(spacing: 10) {
+                        Button {
+                            UIPasteboard.general.string = text
+                        } label: {
+                            Label("Скопировать", systemImage: "doc.on.doc").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                        ShareLink(item: text) {
+                            Label("Отправить", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                    }
+                }
                 Text(text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(20)
+            .padding(.bottom, 80)
         }
         .background(AppBackground())
-        .navigationTitle("Диагностика картинок")
+        .navigationTitle("Диагностика")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard !running, text.hasPrefix("Нажмите") else { return }
-            running = true
-            text = "Проверяю…"
-            text = await AuthManager.shared.imageDiagnostics()
+    }
+
+    private func start(_ work: @escaping () async -> String) {
+        running = true
+        hasReport = false
+        text = "Проверяю… Не закрывайте экран, это займёт до минуты."
+        Task {
+            let result = await work()
+            text = result
+            hasReport = true
             running = false
+            progress = ""
         }
     }
 }
