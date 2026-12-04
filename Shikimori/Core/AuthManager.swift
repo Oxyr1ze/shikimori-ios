@@ -585,7 +585,20 @@ final class AuthManager: ObservableObject {
             }
         }
         out += "GraphQL пачка из 50: \(ms(t)) мс, строк \(total2), с постером \(withPoster)\n\n"
-        // 3. файлы
+        // 3. тот же путь, что у приложения (избранное с постерами)
+        t = Date()
+        if let fav = await favourites() {
+            let fixed = fav.characters.filter { $0.gqlFixed == true }.count
+            out += "Путь приложения: \(ms(t)) мс, персонажей \(fav.characters.count), с постером сайта \(fixed)\n"
+            if let k = fav.characters.first {
+                out += "Первый (\(k.title)): gqlFixed=\(String(describing: k.gqlFixed))\n"
+                for u in k.imageURLs { out += "  \(u.absoluteString)\n" }
+            }
+            out += "\n"
+        } else {
+            out += "Путь приложения: избранное не загрузилось\n\n"
+        }
+        // 4. файлы
         for c in first {
             let name = (c["russian"] as? String) ?? (c["name"] as? String) ?? "?"
             out += "• \(name) (id \(c["id"] ?? "?"))\n  старая картинка: \(c["image"] ?? "нет")\n"

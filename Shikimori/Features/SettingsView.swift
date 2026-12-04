@@ -181,5 +181,12 @@ struct ImageDiagnosticsView: View {
         .background(AppBackground())
         .navigationTitle("Диагностика картинок")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard !running, text.hasPrefix("Нажмите") else { return }
+            running = true
+            text = "Проверяю…"
+            text = await AuthManager.shared.imageDiagnostics()
+            running = false
+        }
     }
 }
