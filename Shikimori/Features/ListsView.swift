@@ -14,6 +14,18 @@ enum ListSort: String, CaseIterable, Identifiable {
         case .progress: return "По прогрессу"
         }
     }
+    /// Короткая подпись для кнопки сортировки над списком.
+    var shortTitle: String {
+        switch self {
+        case .site: return "Как на сайте"
+        case .added: return "Добавлено"
+        case .updated: return "Обновлено"
+        case .name: return "Название"
+        case .myScore: return "Моя оценка"
+        case .siteScore: return "Рейтинг"
+        case .progress: return "Прогресс"
+        }
+    }
 }
 
 @MainActor
@@ -118,12 +130,60 @@ final class ListsModel: ObservableObject {
             }
         }
     }
+
+
+    private func saveList(_ id: String) {
+        if let list = lists[id] { DiskCache.save(list, key: DiskCache.userKey("lists-\(id)")) }
+    }
+
+    /// Переносит запись в другой статус: сначала на экране, потом на сайте; при сбое возвращает как было.
+    func move(_ entry: RateEntry, to newStatus: RateStatus) async {
+        let from = key(kind, status), to = key(kind, newStatus)
+        guard from != to, var source = lists[from], let idx = source.firstIndex(where: { $0.id == entry.id }) else { return }
+        source.remove(at: idx)
+        lists[from] = source
+        var moved = entry
+        moved.status = newStatus.rawValue
+        if var target = lists[to] {
+            target.insert(moved, at: 0)
+            lists[to] = target
+        }
+        if let m = entry.media { RateStore.shared.set(RateStore.key(kind, m.id), status: newStatus.rawValue) }
+        do {
+            try await AuthManager.shared.updateRate(id: entry.id, status: newStatus.rawValue)
+            saveList(from); saveList(to)
+        } catch {
+            if var back = lists[from] { back.insert(entry, at: min(idx, back.count)); lists[from] = back }
+            if var target = lists[to] { target.removeAll { $0.id == entry.id }; lists[to] = target }
+            if let m = entry.media { RateStore.shared.set(RateStore.key(kind, m.id), status: entry.status) }
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Убирает запись из списка (на сайте она удаляется целиком, вместе с оценкой и заметкой).
+    func remove(_ entry: RateEntry) async {
+        let id = key(kind, status)
+        guard var list = lists[id], let idx = list.firstIndex(where: { $0.id == entry.id }) else { return }
+        list.remove(at: idx)
+        lists[id] = list
+        if let m = entry.media { RateStore.shared.set(RateStore.key(kind, m.id), status: nil) }
+        do {
+            try await AuthManager.shared.deleteRate(id: entry.id)
+            saveList(id)
+        } catch {
+            if var back = lists[id] { back.insert(entry, at: min(idx, back.count)); lists[id] = back }
+            if let m = entry.media { RateStore.shared.set(RateStore.key(kind, m.id), status: entry.status) }
+            self.error = error.localizedDescription
+        }
+    }
 }
 
 struct ListsView: View {
     @StateObject private var model = ListsModel()
     @State private var search = ""
     @State private var filter = ListFilter()
+    @State private var statusTarget: RateEntry?
+    @State private var removeTarget: RateEntry?
     // Выбор сортировки сохраняется и после закрытия приложения
     @AppStorage("lists.sort") private var sortRaw = ListSort.added.rawValue
     @AppStorage("lists.descending") private var descending = true
@@ -164,87 +224,179 @@ struct ListsView: View {
         return list
     }
 
+    private var canBump: Bool { model.status == .watching || model.status == .rewatching }
+
     var body: some View {
         NavigationStack {
+            content
+                .background(AppBackground())
+                .navigationTitle("Мои списки")
+                .searchable(text: $search, prompt: "Поиск по списку")
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { gridMode.toggle() } label: {
+                            Image(systemName: gridMode ? "list.bullet" : "square.grid.2x2")
+                        }
+                        .tint(.primary)
+                        .accessibilityLabel(gridMode ? "Показать списком" : "Показать плитками")
+                    }
+                }
+                .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
+                .task(id: "\(model.kind.rawValue)-\(model.status.rawValue)") { await model.load() }
+                .onChange(of: model.kind) { _, _ in filter = ListFilter() }
+                .refreshable { await model.forceReload() }
+                .confirmationDialog(
+                    "Сменить статус",
+                    isPresented: Binding(get: { statusTarget != nil }, set: { if !$0 { statusTarget = nil } }),
+                    titleVisibility: .visible,
+                    presenting: statusTarget
+                ) { entry in
+                    ForEach(RateStatus.listOrder.filter { $0 != model.status }) { s in
+                        Button(s.title(for: model.kind)) { Task { await model.move(entry, to: s) } }
+                    }
+                } message: { entry in
+                    Text(entry.media?.title ?? "")
+                }
+                .confirmationDialog(
+                    "Убрать из списка?",
+                    isPresented: Binding(get: { removeTarget != nil }, set: { if !$0 { removeTarget = nil } }),
+                    titleVisibility: .visible,
+                    presenting: removeTarget
+                ) { entry in
+                    Button("Убрать", role: .destructive) { Task { await model.remove(entry) } }
+                } message: { entry in
+                    Text("«\(entry.media?.title ?? "")» исчезнет из списка вместе с оценкой и заметкой.")
+                }
+        }
+    }
+
+    private var showFooter: Bool {
+        (model.loading && model.entries.isEmpty) || (!model.loading && model.error == nil && shown.isEmpty) || model.error != nil
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if gridMode {
             ScrollView {
                 LazyVStack(spacing: 12) {
-                    Picker("Раздел", selection: $model.kind) {
-                        ForEach(MediaKind.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-
-                    statusTabs
-
-                    if filter.isActive {
-                        HStack {
-                            Text("Показано \(shown.count) из \(model.entries.count)").font(.footnote).foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Сбросить фильтр") { filter = ListFilter() }
-                                .font(.footnote.weight(.semibold))
-                        }
-                    } else if let total = model.total, search.isEmpty {
-                        HStack {
-                            Text("Всего в разделе: \(total)").font(.footnote).foregroundStyle(.secondary)
-                            Spacer()
-                        }
-                    }
-
-                    if gridMode {
-                        LazyVGrid(columns: columns, spacing: 16) {
-                            ForEach(shown) { entry in
-                                if let media = entry.media { tile(entry, media) }
-                            }
-                        }
-                    } else {
+                    header
+                    LazyVGrid(columns: columns, spacing: 16) {
                         ForEach(shown) { entry in
-                            if let media = entry.media { row(entry, media) }
+                            if let media = entry.media { tile(entry, media) }
                         }
                     }
-
-                    if model.loading && model.entries.isEmpty { ProgressView().padding() }
-                    if !model.loading && model.error == nil && shown.isEmpty {
-                        ContentUnavailableView(
-                            search.isEmpty ? "Здесь пока пусто" : "Ничего не найдено",
-                            systemImage: search.isEmpty ? RateStatus.icon(for: model.status.rawValue) : "magnifyingglass",
-                            description: Text(search.isEmpty ? "В списке «\(model.status.title(for: model.kind))» нет записей" : "Попробуйте изменить запрос")
-                        )
-                        .padding(.top, 30)
-                    }
-                    if let message = model.error {
-                        ErrorBanner(message: message) { Task { await model.forceReload() } }
-                    }
+                    if showFooter { footer }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 100)
             }
-            .background(AppBackground())
-            .navigationTitle("Мои списки")
-            .searchable(text: $search, prompt: "Поиск по списку")
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { gridMode.toggle() } label: {
-                        Image(systemName: gridMode ? "list.bullet" : "square.grid.2x2")
+        } else {
+            List {
+                header
+                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 6, trailing: 20))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                ForEach(shown) { entry in
+                    if let media = entry.media {
+                        row(entry, media)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                if canBump {
+                                    Button { Task { await model.bump(entry) } } label: {
+                                        Label(model.kind == .anime ? "+1 серия" : "+1 глава", systemImage: "plus")
+                                    }
+                                    .tint(.blue)
+                                }
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) { removeTarget = entry } label: {
+                                    Label("Убрать", systemImage: "trash")
+                                }
+                                Button { statusTarget = entry } label: {
+                                    Label("Статус", systemImage: "arrow.left.arrow.right")
+                                }
+                                .tint(.indigo)
+                            }
                     }
-                    .tint(.primary)
-                    .accessibilityLabel(gridMode ? "Показать списком" : "Показать плитками")
-                    filterMenu
+                }
+                if showFooter {
+                    footer
+                        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
             }
-            .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
-            .task(id: "\(model.kind.rawValue)-\(model.status.rawValue)") { await model.load() }
-            .onChange(of: model.kind) { _, _ in filter = ListFilter() }
-            .refreshable { await model.forceReload() }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.bottom, 100, for: .scrollContent)
         }
     }
 
-    // MARK: Фильтр
+    // MARK: Шапка: раздел, статусы, сортировка, фильтры
 
-    private var filterMenu: some View {
-        let kinds = Array(Set(model.entries.compactMap { $0.media?.kind })).sorted { kindTitle($0) < kindTitle($1) }
-        let years = Array(Set(model.entries.compactMap { $0.media?.yearText })).sorted(by: >)
-        return Menu {
-            Menu("Сортировка") {
+    private var header: some View {
+        VStack(spacing: 12) {
+            Picker("Раздел", selection: $model.kind) {
+                ForEach(MediaKind.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+
+            statusTabs
+            controlsBar
+
+            if filter.isActive {
+                HScroll {
+                    HStack(spacing: 8) {
+                        ForEach(activeChips) { chip in
+                            Button { chip.clear() } label: {
+                                HStack(spacing: 5) {
+                                    Text(chip.title)
+                                    Image(systemName: "xmark").font(.caption2.weight(.bold))
+                                }
+                                .font(.footnote.weight(.bold))
+                                .foregroundStyle(Color.accentColor)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(Color.accentColor.opacity(0.15), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Убрать фильтр: \(chip.title)")
+                        }
+                        Text("Показано \(shown.count) из \(model.entries.count)")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else if let total = model.total, search.isEmpty {
+                HStack {
+                    Text("Всего в разделе: \(total)").font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    private struct FilterChip: Identifiable {
+        let id: String
+        let title: String
+        let clear: () -> Void
+    }
+
+    private var activeChips: [FilterChip] {
+        var r: [FilterChip] = []
+        if let k = filter.kind { r.append(FilterChip(id: "kind", title: kindTitle(k), clear: { filter.kind = nil })) }
+        if let y = filter.year { r.append(FilterChip(id: "year", title: y, clear: { filter.year = nil })) }
+        if filter.scored == 1 { r.append(FilterChip(id: "scored", title: "С оценкой", clear: { filter.scored = 0 })) }
+        if filter.scored == 2 { r.append(FilterChip(id: "unscored", title: "Без оценки", clear: { filter.scored = 0 })) }
+        if filter.notesOnly { r.append(FilterChip(id: "notes", title: "С заметкой", clear: { filter.notesOnly = false })) }
+        return r
+    }
+
+    private var controlsBar: some View {
+        HStack(spacing: 8) {
+            Menu {
                 Picker("Сортировка", selection: $sortRaw) {
                     ForEach(ListSort.allCases) { Text($0.title).tag($0.rawValue) }
                 }
@@ -253,7 +405,28 @@ struct ListsView: View {
                     Text("По возрастанию").tag(false)
                     Text("По убыванию").tag(true)
                 }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: sort == .site ? "arrow.up.arrow.down" : (descending ? "arrow.down" : "arrow.up"))
+                        .font(.caption.weight(.bold))
+                    Text(sort.shortTitle).font(.subheadline.weight(.bold))
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 14)
+                .frame(height: 40)
+                .glassEffect(.regular, in: Capsule())
             }
+            .accessibilityLabel("Сортировка: \(sort.title)")
+
+            filterMenu
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var filterMenu: some View {
+        let kinds = Array(Set(model.entries.compactMap { $0.media?.kind })).sorted { kindTitle($0) < kindTitle($1) }
+        let years = Array(Set(model.entries.compactMap { $0.media?.yearText })).sorted(by: >)
+        return Menu {
             Menu("Тип") {
                 Picker("Тип", selection: $filter.kind) {
                     Text("Все").tag(String?.none)
@@ -279,10 +452,13 @@ struct ListsView: View {
                 Button("Сбросить фильтр", role: .destructive) { filter = ListFilter() }
             }
         } label: {
-            Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(filter.isActive ? Color.white : Color.primary)
+                .frame(width: 40, height: 40)
+                .glassEffect(filter.isActive ? .regular.tint(Color.accentColor.opacity(0.9)) : .regular, in: Circle())
         }
-        .tint(.primary)
-        .accessibilityLabel("Сортировка и фильтры")
+        .accessibilityLabel("Фильтры")
     }
 
     // MARK: Вкладки статусов (названия как на сайте, у манги свои)
@@ -294,7 +470,9 @@ struct ListsView: View {
                     let selected = s == model.status
                     Button { model.status = s } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: rateGlyph(s.rawValue)).font(.caption.weight(.bold))
+                            Image(systemName: rateGlyph(s.rawValue))
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(selected ? Color.white : listStatusColor(s.rawValue))
                             Text(s.title(for: model.kind)).font(.subheadline.weight(selected ? .bold : .medium))
                             if let n = model.count(s) {
                                 Text("\(n)")
@@ -304,7 +482,7 @@ struct ListsView: View {
                             }
                         }
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 10)
                         .foregroundStyle(selected ? Color.white : Color.primary)
                         .glassEffect(selected ? .regular.tint(listStatusColor(s.rawValue).opacity(0.85)) : .regular, in: Capsule())
                     }
@@ -313,6 +491,48 @@ struct ListsView: View {
             }
         }
         .scrollClipDisabled()
+    }
+
+    // MARK: Низ списка: загрузка, пусто, ошибка
+
+    private var footer: some View {
+        VStack(spacing: 12) {
+            if model.loading && model.entries.isEmpty { ProgressView().padding() }
+            if !model.loading && model.error == nil && shown.isEmpty {
+                ContentUnavailableView(
+                    search.isEmpty ? "Здесь пока пусто" : "Ничего не найдено",
+                    systemImage: search.isEmpty ? RateStatus.icon(for: model.status.rawValue) : "magnifyingglass",
+                    description: Text(search.isEmpty ? "В списке «\(model.status.title(for: model.kind))» нет записей" : "Попробуйте изменить запрос")
+                )
+                .padding(.top, 30)
+            }
+            if let message = model.error {
+                ErrorBanner(message: message) { Task { await model.forceReload() } }
+            }
+        }
+    }
+
+    // MARK: Действия по долгому нажатию
+
+    @ViewBuilder
+    private func actions(_ entry: RateEntry) -> some View {
+        if canBump {
+            Button { Task { await model.bump(entry) } } label: {
+                Label(model.kind == .anime ? "Отметить серию" : "Отметить главу", systemImage: "plus")
+            }
+        }
+        Menu {
+            ForEach(RateStatus.listOrder.filter { $0 != model.status }) { s in
+                Button { Task { await model.move(entry, to: s) } } label: {
+                    Label(s.title(for: model.kind), systemImage: rateGlyph(s.rawValue))
+                }
+            }
+        } label: {
+            Label("Сменить статус", systemImage: "arrow.left.arrow.right")
+        }
+        Button(role: .destructive) { removeTarget = entry } label: {
+            Label("Убрать из списка", systemImage: "trash")
+        }
     }
 
     // MARK: Плитка
@@ -324,24 +544,24 @@ struct ListsView: View {
         let done = (isAnime ? entry.episodes : entry.chapters) ?? 0
         let unit = isAnime ? "эп." : "гл."
         let color = listStatusColor(model.status.rawValue)
-        let canBump = model.status == .watching || model.status == .rewatching
 
         VStack(alignment: .leading, spacing: 6) {
             NavigationLink(value: MediaRef(id: media.id, kind: model.kind)) {
                 VStack(alignment: .leading, spacing: 6) {
                     PosterView(urls: media.thumbCandidates, radius: 18)
+                        .overlay(alignment: .bottom) {
+                            if total > 0 { RateBar(value: Double(done), total: Double(total), color: color, height: 5, onPoster: true) }
+                        }
                         .overlay(alignment: .topTrailing) {
                             if let sc = entry.score, sc > 0 {
                                 ScoreBadge(text: "\(sc)").padding(6)
                             }
                         }
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     Text(media.title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    if total > 0 {
-                        ProgressView(value: Double(min(done, total)), total: Double(total)).tint(color)
-                    }
                     Text(total > 0 ? "\(done) / \(total) \(unit)" : "\(done) \(unit)")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -351,13 +571,14 @@ struct ListsView: View {
             .buttonStyle(.plain)
             if canBump {
                 Button { Task { await model.bump(entry) } } label: {
-                    Label("Серия", systemImage: "plus").font(.caption.weight(.bold)).frame(maxWidth: .infinity)
+                    Label(isAnime ? "Серия" : "Глава", systemImage: "plus").font(.caption.weight(.bold)).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.small)
                 .accessibilityLabel("Отметить прогресс")
             }
         }
+        .contextMenu { actions(entry) }
     }
 
     // MARK: Строка списка
@@ -369,29 +590,38 @@ struct ListsView: View {
         let done = (isAnime ? entry.episodes : entry.chapters) ?? 0
         let unit = isAnime ? "эп." : "гл."
         let color = listStatusColor(model.status.rawValue)
-        let canBump = model.status == .watching || model.status == .rewatching
+        let left = max(total - done, 0)
 
-        HStack(spacing: 12) {
-            NavigationLink(value: MediaRef(id: media.id, kind: model.kind)) {
+        ZStack {
+            NavigationLink(value: MediaRef(id: media.id, kind: model.kind)) { EmptyView() }
+                .opacity(0)
+
+            HStack(spacing: 12) {
                 HStack(alignment: .top, spacing: 14) {
-                    PosterView(urls: media.thumbCandidates, radius: 14)
-                        .frame(width: 70)
+                    PosterView(urls: media.thumbCandidates, radius: 16)
+                        .frame(width: 76)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(media.title)
-                            .font(.subheadline.weight(.bold))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        if let sub = media.subtitleText {
-                            Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(media.title)
+                                .font(.subheadline.weight(.bold))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            if let sub = media.subtitleText {
+                                Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
                         Spacer(minLength: 2)
                         if total > 0 {
-                            ProgressView(value: Double(min(done, total)), total: Double(total)).tint(color)
+                            RateBar(value: Double(done), total: Double(total), color: color, height: 6, onPoster: false)
                         }
                         HStack(spacing: 8) {
                             Text(total > 0 ? "\(done) / \(total) \(unit)" : "\(done) \(unit)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
+                                .font(.caption.weight(.bold))
+                            if total > 0 && left > 0 {
+                                Text("ещё \(left)")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
                             Spacer(minLength: 0)
                             if let r = entry.rewatches, r > 0 {
                                 Label("\(r)", systemImage: "arrow.2.circlepath")
@@ -411,21 +641,43 @@ struct ListsView: View {
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 105, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: 110, alignment: .leading)
                 }
-            }
-            .buttonStyle(.plain)
 
-            if canBump {
-                Button { Task { await model.bump(entry) } } label: {
-                    Image(systemName: "plus")
+                if canBump {
+                    Button { Task { await model.bump(entry) } } label: {
+                        Image(systemName: "plus")
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("Отметить прогресс")
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Отметить прогресс")
             }
+            .padding(10)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
-        .padding(10)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .contextMenu { actions(entry) }
+    }
+}
+
+/// Полоска прогресса в цвете статуса (на постере тоньше и на тёмной подложке).
+private struct RateBar: View {
+    let value: Double
+    let total: Double
+    let color: Color
+    let height: CGFloat
+    let onPoster: Bool
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(onPoster ? Color.black.opacity(0.4) : Color.secondary.opacity(0.25))
+                Rectangle()
+                    .fill(LinearGradient(colors: [color, color.opacity(0.75)], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: g.size.width * CGFloat(total > 0 ? min(value / total, 1) : 0))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: onPoster ? 0 : height / 2, style: .continuous))
+        }
+        .frame(height: height)
     }
 }
