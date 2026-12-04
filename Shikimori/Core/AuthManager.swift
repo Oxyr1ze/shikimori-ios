@@ -454,9 +454,9 @@ final class AuthManager: ObservableObject {
         await fetchPosterBatch(ids: ids, field: kind == .anime ? "animes" : "mangas", idsAsList: false)
     }
 
-    /// Настоящие картинки персонажей и людей (GraphQL characters / people; у них ids это список [ID]).
+    /// Настоящие картинки персонажей и людей (GraphQL characters / people). Проверено диагностикой на живом сайте: ids принимает строку «1,2,3», список [1, 2, 3] сайт отклоняет.
     func fetchPersonPosters(ids: [Int], field: String) async -> [Int: PosterURLs] {
-        await fetchPosterBatch(ids: ids, field: field, idsAsList: true)
+        await fetchPosterBatch(ids: ids, field: field, idsAsList: false)
     }
 
     private var batchIDs: [String: Set<Int>] = [:]
@@ -475,7 +475,7 @@ final class AuthManager: ObservableObject {
                 let ids = Array(batchIDs[field] ?? [])
                 batchIDs[field] = nil
                 batchTasks[field] = nil
-                return await fetchPosterBatch(ids: ids, field: field, idsAsList: field == "characters" || field == "people")
+                return await fetchPosterBatch(ids: ids, field: field, idsAsList: false)
             }
             batchTasks[field] = task
         }
@@ -566,15 +566,15 @@ final class AuthManager: ObservableObject {
         let first = Array(chars.prefix(4))
         let ids = first.compactMap { $0["id"] as? Int }
         // 1. пачка из 4
-        let list = ids.map(String.init).joined(separator: ", ")
+        let list = ids.map(String.init).joined(separator: ",")
         t = Date()
-        let q = "{ characters(ids: [\(list)], limit: 4) { id name poster { originalUrl mainUrl previewUrl } } }"
+        let q = "{ characters(ids: \"\(list)\", limit: 4) { id name poster { originalUrl mainUrl previewUrl } } }"
         let raw = try? await send("POST", "/api/graphql", json: ["query": q])
         out += "GraphQL пачка из \(ids.count): \(ms(t)) мс\n\(String(data: raw ?? Data(), encoding: .utf8)?.prefix(900) ?? "нет ответа")\n\n"
         // 2. пачка из 50 (как в приложении)
-        let all = chars.compactMap { $0["id"] as? Int }.prefix(50).map(String.init).joined(separator: ", ")
+        let all = chars.compactMap { $0["id"] as? Int }.prefix(50).map(String.init).joined(separator: ",")
         t = Date()
-        let q2 = "{ characters(ids: [\(all)], limit: 50) { id poster { mainUrl } } }"
+        let q2 = "{ characters(ids: \"\(all)\", limit: 50) { id poster { mainUrl } } }"
         let raw2 = try? await send("POST", "/api/graphql", json: ["query": q2])
         var withPoster = 0, total2 = 0
         if let raw2, let r = try? JSONSerialization.jsonObject(with: raw2) as? [String: Any] {
