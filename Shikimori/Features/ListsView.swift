@@ -246,24 +246,19 @@ struct ListsView: View {
                 .task(id: "\(model.kind.rawValue)-\(model.status.rawValue)") { await model.load() }
                 .onChange(of: model.kind) { _, _ in filter = ListFilter() }
                 .refreshable { await model.forceReload() }
-                .confirmationDialog(
-                    "Сменить статус",
-                    isPresented: Binding(get: { statusTarget != nil }, set: { if !$0 { statusTarget = nil } }),
-                    titleVisibility: .visible,
-                    presenting: statusTarget
-                ) { entry in
-                    ForEach(RateStatus.listOrder.filter { $0 != model.status }) { s in
-                        Button(s.title(for: model.kind)) { Task { await model.move(entry, to: s) } }
+                .sheet(item: $statusTarget) { entry in
+                    StatusPickerSheet(entry: entry, current: model.status, kind: model.kind) { s in
+                        Task { await model.move(entry, to: s) }
                     }
-                } message: { entry in
-                    Text(entry.media?.title ?? "")
+                    .presentationDetents([.height(440)])
+                    .presentationDragIndicator(.visible)
                 }
-                .confirmationDialog(
+                .alert(
                     "Убрать из списка?",
                     isPresented: Binding(get: { removeTarget != nil }, set: { if !$0 { removeTarget = nil } }),
-                    titleVisibility: .visible,
                     presenting: removeTarget
                 ) { entry in
+                    Button("Отмена", role: .cancel) {}
                     Button("Убрать", role: .destructive) { Task { await model.remove(entry) } }
                 } message: { entry in
                     Text("«\(entry.media?.title ?? "")» исчезнет из списка вместе с оценкой и заметкой.")
@@ -626,5 +621,56 @@ private struct RateBar: View {
             .clipShape(RoundedRectangle(cornerRadius: onPoster ? 0 : height / 2, style: .continuous))
         }
         .frame(height: height)
+    }
+}
+
+/// Окно выбора нового статуса записи (открывается смахиванием строки влево → «Статус»).
+private struct StatusPickerSheet: View {
+    let entry: RateEntry
+    let current: RateStatus
+    let kind: MediaKind
+    let onPick: (RateStatus) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Перенести в список").font(.headline)
+                Text(entry.media?.title ?? "")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            .padding(.top, 24)
+
+            VStack(spacing: 0) {
+                ForEach(Array(RateStatus.listOrder.filter { $0 != current }.enumerated()), id: \.element) { index, s in
+                    Button {
+                        onPick(s)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: rateGlyph(s.rawValue))
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 34, height: 34)
+                                .background(listStatusColor(s.rawValue), in: Circle())
+                            Text(s.title(for: kind)).font(.body.weight(.semibold))
+                            Spacer()
+                        }
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if index < RateStatus.listOrder.count - 2 { Divider().padding(.leading, 62) }
+                }
+            }
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppBackground())
     }
 }
