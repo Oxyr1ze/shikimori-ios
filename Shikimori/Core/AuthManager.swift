@@ -485,8 +485,7 @@ final class AuthManager: ObservableObject {
     /// Ключи, у которых сайт ответил «постера нет» (в этом запуске не спрашиваем снова).
     private var posterMisses = Set<String>()
 
-    /// Единая загрузка постеров с сайта: кэш на телефоне; недостающие запрашиваются всё более мелкими пачками
-    /// (25, 8, по одному): большая пачка у сайта иногда не отдаёт часть картинок.
+    /// Единая загрузка постеров с сайта: кэш на телефоне, пачки по 50, при сбое повтор.
     private func fetchPosterBatch(ids: [Int], field: String, idsAsList: Bool) async -> [Int: PosterURLs] {
         var result: [Int: PosterURLs] = [:]
         var missing: [Int] = []
@@ -496,7 +495,7 @@ final class AuthManager: ObservableObject {
             else if !posterMisses.contains("\(field)-\(id)") { missing.append(id) }
         }
         var changed = false
-        for size in [25, 8, 1] {
+        for size in [50] {
             guard !missing.isEmpty else { break }
             // по одному запрашиваем не больше 30 штук за раз
             let todo = size == 1 ? Array(missing.prefix(30)) : missing
@@ -551,6 +550,61 @@ final class AuthManager: ObservableObject {
             found[id] = urls
         }
         return (found, true)
+    }
+
+    /// Диагностика картинок: что именно отвечает сайт по первым персонажам из избранного и как быстро грузятся файлы.
+    func imageDiagnostics() async -> String {
+        var out = "Версия: \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")\n"
+        func ms(_ since: Date) -> Int { Int(Date().timeIntervalSince(since) * 1000) }
+        guard let uid = user?.id else { return out + "Нет входа" }
+        var t = Date()
+        let favData = try? await send("GET", "/api/users/\(uid)/favourites")
+        out += "Избранное: \(favData?.count ?? 0) байт, \(ms(t)) мс\n"
+        guard let favData, let root = try? JSONSerialization.jsonObject(with: favData) as? [String: Any],
+              let chars = root["characters"] as? [[String: Any]] else { return out + "Не удалось прочитать избранное\n" }
+        out += "Персонажей в избранном: \(chars.count)\n\n"
+        let first = Array(chars.prefix(4))
+        let ids = first.compactMap { $0["id"] as? Int }
+        // 1. пачка из 4
+        let list = ids.map(String.init).joined(separator: ", ")
+        t = Date()
+        let q = "{ characters(ids: [\(list)], limit: 4) { id name poster { originalUrl mainUrl previewUrl } } }"
+        let raw = try? await send("POST", "/api/graphql", json: ["query": q])
+        out += "GraphQL пачка из \(ids.count): \(ms(t)) мс\n\(String(data: raw ?? Data(), encoding: .utf8)?.prefix(900) ?? "нет ответа")\n\n"
+        // 2. пачка из 50 (как в приложении)
+        let all = chars.compactMap { $0["id"] as? Int }.prefix(50).map(String.init).joined(separator: ", ")
+        t = Date()
+        let q2 = "{ characters(ids: [\(all)], limit: 50) { id poster { mainUrl } } }"
+        let raw2 = try? await send("POST", "/api/graphql", json: ["query": q2])
+        var withPoster = 0, total2 = 0
+        if let raw2, let r = try? JSONSerialization.jsonObject(with: raw2) as? [String: Any] {
+            if let errs = r["errors"] { out += "Ошибки пачки из 50: \(String(describing: errs).prefix(400))\n" }
+            if let d = r["data"] as? [String: Any], let rows = d["characters"] as? [[String: Any]] {
+                total2 = rows.count
+                withPoster = rows.filter { $0["poster"] is [String: Any] }.count
+            }
+        }
+        out += "GraphQL пачка из 50: \(ms(t)) мс, строк \(total2), с постером \(withPoster)\n\n"
+        // 3. файлы
+        for c in first {
+            let name = (c["russian"] as? String) ?? (c["name"] as? String) ?? "?"
+            out += "• \(name) (id \(c["id"] ?? "?"))\n  старая картинка: \(c["image"] ?? "нет")\n"
+        }
+        if let raw, let r = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+           let d = r["data"] as? [String: Any], let rows = d["characters"] as? [[String: Any]] {
+            for row in rows.prefix(2) {
+                guard let p = row["poster"] as? [String: Any], let s = p["mainUrl"] as? String, let u = URL(string: s) else { continue }
+                t = Date()
+                var req = URLRequest(url: u, timeoutInterval: 20)
+                req.setValue(ShikiConfig.userAgent, forHTTPHeaderField: "User-Agent")
+                if let (data, resp) = try? await URLSession.shared.data(for: req) {
+                    out += "\nФайл \(s)\n  код \((resp as? HTTPURLResponse)?.statusCode ?? 0), \(data.count) байт, \(ms(t)) мс\n"
+                } else {
+                    out += "\nФайл \(s)\n  не загрузился (\(ms(t)) мс)\n"
+                }
+            }
+        }
+        return out
     }
 
     /// Персонажам и людям из ролей тайтла подставляет картинки с сайта (GraphQL poster), как на их страницах.

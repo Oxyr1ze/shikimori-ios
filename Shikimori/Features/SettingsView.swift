@@ -87,6 +87,13 @@ struct SettingsView: View {
                             row(icon: "safari", title: "Открыть shikimori.io", detail: nil)
                         }
                         .buttonStyle(.plain)
+                        Divider()
+                        NavigationLink {
+                            ImageDiagnosticsView()
+                        } label: {
+                            row(icon: "stethoscope", title: "Диагностика картинок", detail: nil)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -142,5 +149,37 @@ struct SettingsView: View {
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())
+    }
+}
+
+
+/// Служебный экран: показывает, что отвечает сайт по картинкам (для разработчика).
+struct ImageDiagnosticsView: View {
+    @State private var text = "Нажмите «Проверить»."
+    @State private var running = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Button {
+                    running = true
+                    text = "Проверяю…"
+                    Task {
+                        text = await AuthManager.shared.imageDiagnostics()
+                        running = false
+                    }
+                } label: {
+                    Text(running ? "Идёт проверка…" : "Проверить").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(running)
+                Text(text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(20)
+        }
+        .background(AppBackground())
+        .navigationTitle("Диагностика картинок")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
