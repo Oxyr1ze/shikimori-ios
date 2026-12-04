@@ -233,12 +233,14 @@ struct ListsView: View {
                 .navigationTitle("Мои списки")
                 .searchable(text: $search, prompt: "Поиск по списку")
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
                         Button { gridMode.toggle() } label: {
                             Image(systemName: gridMode ? "list.bullet" : "square.grid.2x2")
                         }
                         .tint(.primary)
                         .accessibilityLabel(gridMode ? "Показать списком" : "Показать плитками")
+                        sortMenu
+                        filterMenu
                     }
                 }
                 .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
@@ -345,7 +347,6 @@ struct ListsView: View {
             .pickerStyle(.segmented)
 
             statusTabs
-            controlsBar
 
             if filter.isActive {
                 HScroll {
@@ -369,11 +370,6 @@ struct ListsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            } else if let total = model.total, search.isEmpty {
-                HStack {
-                    Text("Всего в разделе: \(total)").font(.footnote).foregroundStyle(.secondary)
-                    Spacer()
-                }
             }
         }
     }
@@ -394,33 +390,21 @@ struct ListsView: View {
         return r
     }
 
-    private var controlsBar: some View {
-        HStack(spacing: 8) {
-            Menu {
-                Picker("Сортировка", selection: $sortRaw) {
-                    ForEach(ListSort.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                Divider()
-                Picker("Порядок", selection: $descending) {
-                    Text("По возрастанию").tag(false)
-                    Text("По убыванию").tag(true)
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: sort == .site ? "arrow.up.arrow.down" : (descending ? "arrow.down" : "arrow.up"))
-                        .font(.caption.weight(.bold))
-                    Text(sort.shortTitle).font(.subheadline.weight(.bold))
-                }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 14)
-                .frame(height: 40)
-                .glassEffect(.regular, in: Capsule())
+    private var sortMenu: some View {
+        Menu {
+            Picker("Сортировка", selection: $sortRaw) {
+                ForEach(ListSort.allCases) { Text($0.title).tag($0.rawValue) }
             }
-            .accessibilityLabel("Сортировка: \(sort.title)")
-
-            filterMenu
-            Spacer(minLength: 0)
+            Divider()
+            Picker("Порядок", selection: $descending) {
+                Text("По возрастанию").tag(false)
+                Text("По убыванию").tag(true)
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
         }
+        .tint(.primary)
+        .accessibilityLabel("Сортировка: \(sort.title)")
     }
 
     private var filterMenu: some View {
@@ -452,12 +436,9 @@ struct ListsView: View {
                 Button("Сбросить фильтр", role: .destructive) { filter = ListFilter() }
             }
         } label: {
-            Image(systemName: "line.3.horizontal.decrease")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(filter.isActive ? Color.white : Color.primary)
-                .frame(width: 40, height: 40)
-                .glassEffect(filter.isActive ? .regular.tint(Color.accentColor.opacity(0.9)) : .regular, in: Circle())
+            Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
         }
+        .tint(.primary)
         .accessibilityLabel("Фильтры")
     }
 
@@ -546,6 +527,7 @@ struct ListsView: View {
         let color = listStatusColor(model.status.rawValue)
 
         VStack(alignment: .leading, spacing: 6) {
+            ZStack(alignment: .topLeading) {
             NavigationLink(value: MediaRef(id: media.id, kind: model.kind)) {
                 VStack(alignment: .leading, spacing: 6) {
                     PosterView(urls: media.thumbCandidates, radius: 18)
@@ -560,7 +542,7 @@ struct ListsView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     Text(media.title)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
+                        .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
                     Text(total > 0 ? "\(done) / \(total) \(unit)" : "\(done) \(unit)")
                         .font(.caption.weight(.semibold))
@@ -569,6 +551,16 @@ struct ListsView: View {
                 }
             }
             .buttonStyle(.plain)
+            Menu { actions(entry) } label: {
+                Image(systemName: "ellipsis")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(.black.opacity(0.45), in: Circle())
+            }
+            .padding(6)
+            .accessibilityLabel("Действия")
+            }
             if canBump {
                 Button { Task { await model.bump(entry) } } label: {
                     Label(isAnime ? "Серия" : "Глава", systemImage: "plus").font(.caption.weight(.bold)).frame(maxWidth: .infinity)
@@ -578,7 +570,6 @@ struct ListsView: View {
                 .accessibilityLabel("Отметить прогресс")
             }
         }
-        .contextMenu { actions(entry) }
     }
 
     // MARK: Строка списка
@@ -656,7 +647,6 @@ struct ListsView: View {
             .padding(10)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
-        .contextMenu { actions(entry) }
     }
 }
 
