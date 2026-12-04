@@ -105,6 +105,72 @@ struct CatalogView: View {
         }
     }
 
+
+    // MARK: Плашки включённых фильтров
+
+    private struct FilterChip: Identifiable {
+        let id: String
+        let title: String
+        let clear: (inout CatalogFilters) -> Void
+    }
+
+    private var activeChips: [FilterChip] {
+        let f = model.filters
+        var r: [FilterChip] = []
+        func add(_ id: String, _ title: String, _ clear: @escaping (inout CatalogFilters) -> Void) {
+            r.append(FilterChip(id: id, title: title, clear: clear))
+        }
+        if f.order != CatalogFilters.defaultOrder {
+            let name = CatalogOptions.orders(for: model.kind).first { $0.0 == f.order }?.1 ?? "Сортировка"
+            add("order", name) { $0.order = CatalogFilters.defaultOrder }
+        }
+        if !f.myList.isEmpty { add("myList", "Мой список · \(f.myList.count)") { $0.myList = [] } }
+        if !f.statuses.isEmpty { add("statuses", "Статус · \(f.statuses.count)") { $0.statuses = [] } }
+        if !f.kinds.isEmpty { add("kinds", "Тип · \(f.kinds.count)") { $0.kinds = [] } }
+        if !f.genreIDs.isEmpty { add("genres", "Жанры · \(f.genreIDs.count)") { $0.genreIDs = [] } }
+        if !f.seasons.isEmpty || f.yearFrom > 0 || f.yearTo > 0 {
+            add("years", "Год") { $0.seasons = []; $0.yearFrom = 0; $0.yearTo = 0 }
+        }
+        if !f.durations.isEmpty { add("durations", "Длительность") { $0.durations = [] } }
+        if !f.ratings.isEmpty { add("ratings", "Возраст") { $0.ratings = [] } }
+        if !f.origins.isEmpty { add("origins", "Первоисточник") { $0.origins = [] } }
+        if !f.studioIDs.isEmpty { add("studios", "Студия") { $0.studioIDs = [] } }
+        if !f.publisherIDs.isEmpty { add("publishers", "Издатель") { $0.publisherIDs = [] } }
+        if f.minScore > 0 { add("score", "Оценка от \(f.minScore)") { $0.minScore = 0 } }
+        return r
+    }
+
+    private var chipsRow: some View {
+        HScroll {
+            HStack(spacing: 8) {
+                ForEach(activeChips) { chip in
+                    Button {
+                        var f = model.filters
+                        chip.clear(&f)
+                        model.filters = f
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(chip.title)
+                            Image(systemName: "xmark").font(.caption2.weight(.bold))
+                        }
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Color.accentColor.opacity(0.15), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Убрать фильтр: \(chip.title)")
+                }
+                Button {
+                    model.filters = CatalogFilters()
+                } label: {
+                    Text("Сбросить").font(.footnote.weight(.bold)).foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -113,6 +179,8 @@ struct CatalogView: View {
                         ForEach(MediaKind.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+
+                    if !activeChips.isEmpty { chipsRow }
 
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(model.items) { item in
@@ -138,6 +206,7 @@ struct CatalogView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 100)
             }
+            .background(alignment: .top) { ScreenGlow() }
             .background(AppBackground())
             .navigationTitle("Каталог")
             .searchable(text: $model.query, prompt: "Поиск в каталоге")
