@@ -126,7 +126,20 @@ enum ExternalImages {
                     })
                 }
             }
-            // страница на MyAnimeList: страница на MyAnimeList (картинка в og:image)
+            if kind == "characters" || kind == "people" {
+                // Kitsu: у персонажей и людей есть связь с номером MyAnimeList (видно только по живому ответу, поэтому разбор осторожный)
+                let site = kind == "characters" ? "myanimelist/character" : "myanimelist/people"
+                if let r = get("https://kitsu.io/api/edge/mappings?filter%5BexternalSite%5D=\(site)&filter%5BexternalId%5D=\(id)&include=item", headers: ["Accept": "application/vnd.api+json"]) {
+                    list.append(Source(request: r) { data in
+                        guard let root = self.json(data) as? [String: Any],
+                              let inc = root["included"] as? [[String: Any]],
+                              let attrs = inc.first?["attributes"] as? [String: Any],
+                              let image = attrs["image"] as? [String: Any] else { return nil }
+                        return (image["original"] as? String) ?? (image["large"] as? String)
+                    })
+                }
+            }
+            // страница на MyAnimeList (картинка в og:image)
             let page = ["anime": "anime", "manga": "manga", "characters": "character", "people": "people"][kind] ?? kind
             if let r = get("https://myanimelist.net/\(page)/\(id)", headers: ["User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"]) {
                 list.append(Source(request: r) { data in

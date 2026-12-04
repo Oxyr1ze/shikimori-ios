@@ -215,7 +215,24 @@ enum AppAudit {
         await ping("AniList", anilist)
         await ping("Kitsu", URLRequest(url: URL(string: "https://kitsu.io/api/edge/mappings?filter[externalSite]=myanimelist/anime&filter[externalId]=1")!))
         await ping("MyAnimeList (страница)", URLRequest(url: URL(string: "https://myanimelist.net/anime/1")!))
-        await ping("Jikan", URLRequest(url: URL(string: "https://api.jikan.moe/v4/anime/1")!))
+        // Kitsu для персонажей и людей: проверяем, что связь с MyAnimeList находится и в ней есть картинка
+        func kitsuImage(_ name: String, _ site: String, _ id: Int) async {
+            let t = Date()
+            var req = URLRequest(url: URL(string: "https://kitsu.io/api/edge/mappings?filter[externalSite]=\(site)&filter[externalId]=\(id)&include=item")!)
+            req.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
+            req.timeoutInterval = 10
+            guard let (data, resp) = try? await URLSession.shared.data(for: req) else {
+                add(1, name, "не отвечает (\(ms(t)) мс)"); return
+            }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let inc = root?["included"] as? [[String: Any]]
+            let image = (inc?.first?["attributes"] as? [String: Any])?["image"] as? [String: Any]
+            let url = (image?["original"] as? String) ?? (image?["large"] as? String)
+            add(url != nil ? 0 : 1, name, "код \(code), \(ms(t)) мс, картинка \(url != nil ? "есть" : "не найдена")")
+        }
+        await kitsuImage("Kitsu: персонаж (MAL 1)", "myanimelist/character", 1)
+        await kitsuImage("Kitsu: человек (MAL 1)", "myanimelist/people", 1)
 
         let head = "Версия \(version)\nВсего проверок: \(count.ok + count.warn + count.fail). ✅ \(count.ok), ⚠️ \(count.warn), ❌ \(count.fail). Заняло \(Int(Date().timeIntervalSince(started))) с."
         return head + "\n" + lines.joined(separator: "\n")
