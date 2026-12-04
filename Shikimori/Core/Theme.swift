@@ -47,3 +47,17 @@ struct AppBackground: View {
         Theme.background.ignoresSafeArea()
     }
 }
+
+/// Мягкое цветное свечение сверху экрана (Главная, Списки): под шапкой экран не выглядит плоским.
+struct ScreenGlow: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        RadialGradient(
+            colors: [Color.accentColor.opacity(scheme == .dark ? 0.34 : 0.22), .clear],
+            center: .topLeading, startRadius: 0, endRadius: 560)
+            .frame(height: 480)
+            .ignoresSafeArea(edges: [.top, .horizontal])
+            .allowsHitTesting(false)
+    }
+}

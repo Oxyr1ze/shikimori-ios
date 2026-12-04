@@ -435,36 +435,54 @@ struct HomeShortcuts: View {
     @Binding var randomRef: MediaRef?
     @State private var busy = false
 
+    private var randomTitle: String { busy ? "Ищу…" : "Случайное" }
+
     var body: some View {
-        HScroll {
-            HStack(spacing: 10) {
-                if kind == .anime {
-                    NavigationLink { CalendarView() } label: { chip("Календарь", "calendar") }
-                }
-                NavigationLink { ForumView() } label: { chip("Форум", "bubble.left.and.bubble.right") }
-                NavigationLink { ClubsView() } label: { chip("Клубы", "person.3") }
-                Button {
-                    guard !busy else { return }
-                    busy = true
-                    Task {
-                        if let list = try? await AuthManager.shared.media(kind: kind, order: "random", page: 1, limit: 1), let first = list.first {
-                            randomRef = MediaRef(id: first.id, kind: kind)
-                        }
-                        busy = false
-                    }
-                } label: {
-                    chip(busy ? "Ищу…" : (kind == .anime ? "Случайное аниме" : kind == .manga ? "Случайная манга" : "Случайное ранобэ"), "dice")
+        HStack(spacing: 10) {
+            if kind == .anime {
+                NavigationLink { CalendarView() } label: {
+                    tile("Календарь", "calendar", [Color(red: 0.29, green: 0.64, blue: 1.0), Color(red: 0.18, green: 0.42, blue: 0.88)])
                 }
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 20)
+            NavigationLink { ForumView() } label: {
+                tile("Форум", "bubble.left.and.bubble.right.fill", [Color(red: 0.63, green: 0.49, blue: 1.0), Color(red: 0.42, green: 0.29, blue: 0.88)])
+            }
+            NavigationLink { ClubsView() } label: {
+                tile("Клубы", "person.3.fill", [Color(red: 0.25, green: 0.76, blue: 0.42), Color(red: 0.12, green: 0.56, blue: 0.29)])
+            }
+            Button {
+                guard !busy else { return }
+                busy = true
+                Task {
+                    if let list = try? await AuthManager.shared.media(kind: kind, order: "random", page: 1, limit: 1), let first = list.first {
+                        randomRef = MediaRef(id: first.id, kind: kind)
+                    }
+                    busy = false
+                }
+            } label: {
+                tile(randomTitle, "dice.fill", [Color(red: 1.0, green: 0.62, blue: 0.29), Color(red: 0.88, green: 0.39, blue: 0.16)])
+            }
         }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
     }
 
-    private func chip(_ title: String, _ icon: String) -> some View {
-        Label(title, systemImage: icon)
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Theme.card, in: Capsule())
+    private func tile(_ title: String, _ icon: String, _ colors: [Color]) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+            Text(title)
+                .font(.caption.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
