@@ -267,16 +267,7 @@ struct UserContent: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
 
-            HStack(spacing: 8) {
-                if let y = model.info?.fullYears, y > 0 { chip("\(y) \(yearsWord(y))", "birthday.cake.fill") }
-                if let s = model.info?.sex {
-                    if s == "male" { chip("Мужской", "figure.stand") }
-                    else if s == "female" { chip("Женский", "figure.stand.dress") }
-                }
-            }
-            if let last = model.info?.lastOnlineAt, !last.isEmpty {
-                chip("Был на сайте: \(relativeDateText(last))", "clock.fill")
-            }
+            infoLine
             if let site = model.info?.website, !site.isEmpty, let url = URL(string: "https://" + site) {
                 Link(destination: url) {
                     Label(site, systemImage: "link").font(.footnote.weight(.semibold)).lineLimit(1)
@@ -287,6 +278,35 @@ struct UserContent: View {
         .padding(.top, 8)
         .padding(.bottom, 6)
         .frame(maxWidth: .infinity)
+    }
+
+    /// «24 года · Мужской · в сети 5 мин. назад» одной строкой (как на макете).
+    @ViewBuilder
+    private var infoLine: some View {
+        let parts = infoParts
+        if !parts.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
+                    if i > 0 { Text("·").foregroundStyle(.secondary) }
+                    Label(p.0, systemImage: p.1).labelStyle(CompactInfoLabel())
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .multilineTextAlignment(.center)
+        }
+    }
+
+    private var infoParts: [(String, String)] {
+        var list: [(String, String)] = []
+        if let y = model.info?.fullYears, y > 0 { list.append(("\(y) \(yearsWord(y))", "birthday.cake")) }
+        if let s = model.info?.sex {
+            if s == "male" { list.append(("Мужской", "figure.stand")) }
+            else if s == "female" { list.append(("Женский", "figure.stand.dress")) }
+        }
+        if let last = model.info?.lastOnlineAt, !last.isEmpty {
+            list.append((relativeDateText(last), "clock"))
+        }
+        return list
     }
 
     private func chip(_ text: String, _ icon: String) -> some View {
@@ -367,5 +387,14 @@ struct AboutCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+private struct CompactInfoLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.imageScale(.small)
+            configuration.title.lineLimit(1)
+        }
     }
 }

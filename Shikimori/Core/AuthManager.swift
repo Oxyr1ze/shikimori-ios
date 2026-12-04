@@ -482,52 +482,75 @@ final class AuthManager: ObservableObject {
         return await task.value[id]
     }
 
-    /// Единая загрузка постеров с сайта: пачки по 50, кэш на телефоне, два повтора при сбое.
-    /// Пустые ответы не запоминаются: при следующем открытии запрос повторится.
+    /// Ключи, у которых сайт ответил «постера нет» (в этом запуске не спрашиваем снова).
+    private var posterMisses = Set<String>()
+
+    /// Единая загрузка постеров с сайта: кэш на телефоне; недостающие запрашиваются всё более мелкими пачками
+    /// (25, 8, по одному): большая пачка у сайта иногда не отдаёт часть картинок.
     private func fetchPosterBatch(ids: [Int], field: String, idsAsList: Bool) async -> [Int: PosterURLs] {
         var result: [Int: PosterURLs] = [:]
         var missing: [Int] = []
         var seen = Set<Int>()
         for id in ids where seen.insert(id).inserted {
-            if let cached = cachedPoster("\(field)-\(id)") { result[id] = cached } else { missing.append(id) }
+            if let cached = cachedPoster("\(field)-\(id)") { result[id] = cached }
+            else if !posterMisses.contains("\(field)-\(id)") { missing.append(id) }
         }
-        var start = 0
         var changed = false
-        while start < missing.count {
-            let chunk = Array(missing[start..<min(start + 50, missing.count)])
-            start += 50
-            let argument = idsAsList
-                ? "[" + chunk.map(String.init).joined(separator: ", ") + "]"
-                : "\"" + chunk.map(String.init).joined(separator: ",") + "\""
-            let query = "{ \(field)(ids: \(argument), limit: 50) { id poster { originalUrl mainUrl previewUrl } } }"
-            var raw: Data?
-            for attempt in 0..<3 {
-                raw = try? await send("POST", "/api/graphql", json: ["query": query])
-                if raw != nil { break }
-                if attempt < 2 { try? await Task.sleep(nanoseconds: UInt64(600_000_000 * (attempt + 1))) }
+        for size in [25, 8, 1] {
+            guard !missing.isEmpty else { break }
+            // по одному запрашиваем не больше 30 штук за раз
+            let todo = size == 1 ? Array(missing.prefix(30)) : missing
+            var start = 0
+            while start < todo.count {
+                let chunk = Array(todo[start..<min(start + size, todo.count)])
+                start += size
+                let (rows, answered) = await requestPosters(ids: chunk, field: field, idsAsList: idsAsList)
+                for (id, urls) in rows {
+                    posterStore["\(field)-\(id)"] = PosterEntry(urls: urls, at: Date().timeIntervalSince1970)
+                    result[id] = urls
+                    changed = true
+                }
+                if size == 1, answered {
+                    for id in chunk where rows[id] == nil { posterMisses.insert("\(field)-\(id)") }
+                }
             }
-            guard let data = raw,
-                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let dataObj = root["data"] as? [String: Any],
-                  let rows = dataObj[field] as? [[String: Any]] else { continue }
-            for row in rows {
-                let rawID = row["id"]
-                let id = (rawID as? Int) ?? Int((rawID as? String) ?? "")
-                guard let id, let p = row["poster"] as? [String: Any] else { continue }
-                let urls = PosterURLs(original: p["originalUrl"] as? String,
-                                      main: p["mainUrl"] as? String,
-                                      preview: p["previewUrl"] as? String)
-                guard urls.original != nil || urls.main != nil || urls.preview != nil else { continue }
-                posterStore["\(field)-\(id)"] = PosterEntry(urls: urls, at: Date().timeIntervalSince1970)
-                result[id] = urls
-                changed = true
-            }
+            missing = missing.filter { result[$0] == nil }
         }
         if changed { savePosterCache() }
         // Заранее скачиваем лёгкие картинки первых элементов: при прокрутке они появятся сразу
         let warm = ids.prefix(30).compactMap { result[$0] }.compactMap(\.listURL)
         if !warm.isEmpty { ImageCache.prefetch(warm) }
         return result
+    }
+
+    /// Один запрос к GraphQL (до трёх попыток). answered: сайт ответил (пусть и без картинок).
+    private func requestPosters(ids: [Int], field: String, idsAsList: Bool) async -> (rows: [Int: PosterURLs], answered: Bool) {
+        let argument = idsAsList
+            ? "[" + ids.map(String.init).joined(separator: ", ") + "]"
+            : "\"" + ids.map(String.init).joined(separator: ",") + "\""
+        let query = "{ \(field)(ids: \(argument), limit: \(max(ids.count, 1))) { id poster { originalUrl mainUrl previewUrl } } }"
+        var raw: Data?
+        for attempt in 0..<3 {
+            raw = try? await send("POST", "/api/graphql", json: ["query": query])
+            if raw != nil { break }
+            if attempt < 2 { try? await Task.sleep(nanoseconds: UInt64(600_000_000 * (attempt + 1))) }
+        }
+        guard let data = raw,
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let dataObj = root["data"] as? [String: Any],
+              let list = dataObj[field] as? [[String: Any]] else { return ([:], false) }
+        var found: [Int: PosterURLs] = [:]
+        for row in list {
+            let rawID = row["id"]
+            let id = (rawID as? Int) ?? Int((rawID as? String) ?? "")
+            guard let id, let p = row["poster"] as? [String: Any] else { continue }
+            let urls = PosterURLs(original: p["originalUrl"] as? String,
+                                  main: p["mainUrl"] as? String,
+                                  preview: p["previewUrl"] as? String)
+            guard urls.original != nil || urls.main != nil || urls.preview != nil else { continue }
+            found[id] = urls
+        }
+        return (found, true)
     }
 
     /// Персонажам и людям из ролей тайтла подставляет картинки с сайта (GraphQL poster), как на их страницах.
