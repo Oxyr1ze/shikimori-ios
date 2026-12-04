@@ -104,6 +104,8 @@ enum AppAudit {
         // MARK: Страница тайтла
         var charIDs: [Int] = []
         var peopleIDs: [Int] = []
+        var peopleList: [CastPerson] = []
+        var charList: [CastPerson] = []
         for (label, media) in [("Аниме", sampleAnime), ("Манга", sampleManga), ("Ранобэ", sampleRanobe)] {
             guard let media else { continue }
             let kind: MediaKind = label == "Аниме" ? .anime : (label == "Манга" ? .manga : .ranobe)
@@ -119,6 +121,8 @@ enum AppAudit {
             }) {
                 charIDs += roles.compactMap { $0.character?.id }.prefix(20)
                 peopleIDs += roles.compactMap { $0.person?.id }.prefix(20)
+                peopleList += roles.compactMap { $0.person }.prefix(20)
+                charList += roles.compactMap { $0.character }.prefix(20)
             }
             _ = await check("Похожее", "/api/\(kind.path)/\(media.id)/similar", [Media].self) { (0, "\($0.count)") }
             _ = await check("Франшиза", "/api/\(kind.path)/\(media.id)/franchise", FranchiseResponse.self)
@@ -136,6 +140,19 @@ enum AppAudit {
         let pp = await api.fetchPersonPosters(ids: Array(Set(peopleIDs)), field: "people")
         let (ps, pt) = coverage(pp.count, Set(peopleIDs).count)
         add(ps, "Постеры людей (GraphQL)", pt)
+        // Кому сайт не дал постер: есть ли у них хотя бы старая картинка из API
+        func noOldImage(_ list: [CastPerson], _ posters: [Int: PosterURLs]) -> (Int, Int) {
+            var seen = Set<Int>()
+            let missing = list.filter { posters[$0.id] == nil && seen.insert($0.id).inserted }
+            let none = missing.filter { p in
+                [p.image?.original, p.image?.preview, p.image?.x96].allSatisfy { ($0 ?? "").isEmpty || ($0 ?? "").contains("missing_") }
+            }
+            return (missing.count, none.count)
+        }
+        let (cm, cn) = noOldImage(charList, cp)
+        let (pm, pn) = noOldImage(peopleList, pp)
+        add(0, "Персонажи без постера сайта", "\(cm), из них вообще без картинки в API \(cn)")
+        add(0, "Люди без постера сайта", "\(pm), из них вообще без картинки в API \(pn)")
         if let a = sampleAnime {
             let posters = await api.fetchPosters(ids: [a.id], kind: .anime)
             add(posters[a.id] == nil ? 2 : 0, "Постер тайтла (GraphQL)", posters[a.id] == nil ? "нет" : "есть")

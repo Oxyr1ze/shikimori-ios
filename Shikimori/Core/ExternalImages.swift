@@ -138,10 +138,7 @@ enum ExternalImages {
                     return s.contains("cdn.myanimelist.net/images") ? s : nil
                 })
             }
-            // Jikan последним: у части пользователей он недоступен и съедает время ожидания
-            if let r = get("https://api.jikan.moe/v4/\(kind)/\(id)") {
-                list.append(Source(request: r) { self.jikanImage($0) })
-            }
+            // Jikan убран: по полной проверке с телефона пользователя он не отвечает (10 секунд ожидания впустую)
             return list
         }
 
