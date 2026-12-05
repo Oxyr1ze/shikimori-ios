@@ -206,7 +206,6 @@ struct CatalogView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 100)
             }
-            .background(alignment: .top) { ScreenGlow() }
             .background(AppBackground())
             .navigationTitle("Каталог")
             .searchable(text: $model.query, prompt: "Поиск в каталоге")

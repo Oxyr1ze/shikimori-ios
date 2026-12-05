@@ -31,7 +31,6 @@ struct HomeView: View {
                 .padding(.bottom, 100)
                 .id("\(refreshID)-\(kindRaw)")
             }
-            .background(alignment: .top) { ScreenGlow() }
             .background(AppBackground())
             .navigationTitle("Shikimori")
             .toolbar {

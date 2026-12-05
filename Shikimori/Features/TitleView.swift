@@ -252,10 +252,10 @@ struct TitleView: View {
     /// Размытый постер: часть страницы, уходит вместе с прокруткой.
     private func backdrop(_ d: MediaDetail) -> some View {
         Color.clear
-            .frame(height: 560)
-            .overlay { RemoteImage(urls: d.thumbCandidates).saturation(1.3).blur(radius: 40).opacity(0.85) }
+            .frame(height: 620)
+            .overlay { RemoteImage(urls: d.thumbCandidates).scaleEffect(1.3).saturation(1.3).blur(radius: 44).opacity(0.85) }
             .clipped()
-            .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
+            .mask(Backdrop.mask)
             .ignoresSafeArea(edges: [.top, .horizontal])
             .offset(y: -scrollY)
             .allowsHitTesting(false)

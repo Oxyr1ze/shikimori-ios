@@ -1,9 +1,40 @@
 import SwiftUI
 
+/// Что ищем: три раздела каталога, персонажей и людей.
+private enum SearchMode: String, CaseIterable, Identifiable {
+    case anime, manga, ranobe, characters, people
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .anime: return "Аниме"
+        case .manga: return "Манга"
+        case .ranobe: return "Ранобэ"
+        case .characters: return "Персонажи"
+        case .people: return "Люди"
+        }
+    }
+    var mediaKind: MediaKind? {
+        switch self {
+        case .anime: return .anime
+        case .manga: return .manga
+        case .ranobe: return .ranobe
+        default: return nil
+        }
+    }
+    var prompt: String {
+        switch self {
+        case .characters: return "Имя персонажа"
+        case .people: return "Сэйю, режиссёр, автор"
+        default: return "Аниме, манга, ранобэ"
+        }
+    }
+}
+
 struct SearchView: View {
     @State private var text = ""
-    @State private var kind: MediaKind = .anime
+    @State private var mode: SearchMode = .anime
     @State private var results: [Media] = []
+    @State private var persons: [CastPerson] = []
     @State private var loading = false
     @State private var searched = false
     @State private var error: String?
@@ -11,52 +42,92 @@ struct SearchView: View {
 
     private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
     private var query: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var count: Int { mode.mediaKind == nil ? persons.count : results.count }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if query.count < 2 {
-                        idle
-                    } else {
-                        if !results.isEmpty {
-                            Text("Найдено: \(results.count)")
-                                .font(.footnote.weight(.bold))
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(results) { item in
-                            NavigationLink(value: MediaRef(id: item.id, kind: kind)) {
-                                row(item)
-                            }
-                            .buttonStyle(.plain)
-                            .simultaneousGesture(TapGesture().onEnded { saveRecent(query) })
-                        }
-                        if loading { ProgressView().frame(maxWidth: .infinity).padding() }
-                        if let error {
-                            ErrorBanner(message: error) { Task { await search(immediately: true) } }
-                        }
-                        if searched && !loading && error == nil && results.isEmpty {
-                            ContentUnavailableView("Ничего не найдено", systemImage: "magnifyingglass",
-                                                   description: Text("Попробуйте другое название или другой раздел"))
-                                .padding(.top, 20)
+            VStack(spacing: 0) {
+                modePicker
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if query.count < 2 {
+                            idle
+                        } else {
+                            found
                         }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 100)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 100)
+                .scrollDismissesKeyboard(.immediately)
             }
-            .scrollDismissesKeyboard(.immediately)
-            .background(alignment: .top) { ScreenGlow() }
             .background(AppBackground())
             .navigationTitle("Поиск")
             .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
-            .searchable(text: $text, prompt: "Аниме, манга, ранобэ")
-            .searchScopes($kind) {
-                ForEach(MediaKind.allCases) { Text($0.title).tag($0) }
-            }
+            .searchable(text: $text, prompt: mode.prompt)
             .onSubmit(of: .search) { saveRecent(query) }
-            .task(id: "\(text)|\(kind.rawValue)") { await search() }
+            .task(id: "\(text)|\(mode.rawValue)") { await search() }
+        }
+    }
+
+    /// Всегда на виду над результатами (не прячется вместе с клавиатурой).
+    private var modePicker: some View {
+        HScroll {
+            HStack(spacing: 8) {
+                ForEach(SearchMode.allCases) { m in
+                    Button {
+                        mode = m
+                    } label: {
+                        Text(m.title)
+                            .font(.subheadline.weight(.bold))
+                            .padding(.horizontal, 16).padding(.vertical, 9)
+                            .foregroundStyle(mode == m ? Color.white : Color.primary)
+                            .background(mode == m ? Color.accentColor : Theme.card, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.vertical, 8)
+    }
+
+    // MARK: Результаты
+
+    @ViewBuilder private var found: some View {
+        if count > 0 {
+            Text("Найдено: \(count)")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.secondary)
+        }
+        if let kind = mode.mediaKind {
+            ForEach(results) { item in
+                NavigationLink(value: MediaRef(id: item.id, kind: kind)) {
+                    row(item, kind: kind)
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded { saveRecent(query) })
+            }
+        } else {
+            ForEach(persons, id: \.id) { p in
+                NavigationLink {
+                    if mode == .characters { CharacterView(id: p.id) } else { PersonView(id: p.id) }
+                } label: {
+                    personRow(p)
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded { saveRecent(query) })
+            }
+        }
+        if loading { ProgressView().frame(maxWidth: .infinity).padding() }
+        if let error {
+            ErrorBanner(message: error) { Task { await search(immediately: true) } }
+        }
+        if searched && !loading && error == nil && count == 0 {
+            ContentUnavailableView("Ничего не найдено", systemImage: "magnifyingglass",
+                                   description: Text("Попробуйте другое название или другой раздел"))
+                .padding(.top, 20)
         }
     }
 
@@ -90,7 +161,7 @@ struct SearchView: View {
                 .frame(width: 64, height: 64)
                 .background(Theme.card, in: Circle())
             Text("Что будем искать?").font(.headline)
-            Text("Введите название на русском, английском или японском (от двух букв).")
+            Text("Введите название или имя на русском, английском или японском (от двух букв).")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -99,9 +170,9 @@ struct SearchView: View {
         .padding(.top, recent.isEmpty ? 80 : 60)
     }
 
-    // MARK: Результат
+    // MARK: Строки
 
-    private func row(_ item: Media) -> some View {
+    private func row(_ item: Media, kind: MediaKind) -> some View {
         HStack(spacing: 14) {
             PosterView(urls: item.thumbCandidates, radius: 12, rateKey: RateStore.key(kind, item.id))
                 .frame(width: 56)
@@ -133,6 +204,29 @@ struct SearchView: View {
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
+    private func personRow(_ p: CastPerson) -> some View {
+        HStack(spacing: 14) {
+            Color(UIColor.tertiarySystemFill)
+                .frame(width: 62, height: 62)
+                .overlay { RemoteImage(urls: p.imageURLs, placeholder: "person.fill") }
+                .clipShape(Circle())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(p.title)
+                    .font(.subheadline.weight(.bold))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if let n = p.name, !n.isEmpty, n != p.title {
+                    Text(n).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
     // MARK: Недавние запросы
 
     private func saveRecent(_ q: String) {
@@ -147,13 +241,22 @@ struct SearchView: View {
 
     private func search(immediately: Bool = false) async {
         let q = query
-        guard q.count >= 2 else { results = []; error = nil; searched = false; loading = false; return }
+        guard q.count >= 2 else {
+            results = []; persons = []; error = nil; searched = false; loading = false
+            return
+        }
         if !immediately { try? await Task.sleep(nanoseconds: 450_000_000) }
         if Task.isCancelled { return }
         loading = true
         error = nil
+        results = []; persons = []
         do {
-            results = try await AuthManager.shared.media(kind: kind, order: "popularity", search: q, limit: 20)
+            switch mode {
+            case .characters: persons = try await AuthManager.shared.searchCharacters(q)
+            case .people: persons = try await AuthManager.shared.searchPeople(q)
+            default:
+                results = try await AuthManager.shared.media(kind: mode.mediaKind ?? .anime, order: "popularity", search: q, limit: 20)
+            }
             searched = true
         } catch is CancellationError {
         } catch {

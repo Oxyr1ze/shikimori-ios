@@ -229,7 +229,6 @@ struct ListsView: View {
     var body: some View {
         NavigationStack {
             content
-                .background(alignment: .top) { ScreenGlow() }
                 .background(AppBackground())
                 .navigationTitle("Мои списки")
                 .searchable(text: $search, prompt: "Поиск по списку")

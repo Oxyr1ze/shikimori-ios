@@ -48,16 +48,14 @@ struct AppBackground: View {
     }
 }
 
-/// Мягкое цветное свечение сверху экрана (Главная, Списки): под шапкой экран не выглядит плоским.
-struct ScreenGlow: View {
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        RadialGradient(
-            colors: [Color.accentColor.opacity(scheme == .dark ? 0.34 : 0.22), .clear],
-            center: .topLeading, startRadius: 0, endRadius: 560)
-            .frame(height: 480)
-            .ignoresSafeArea(edges: [.top, .horizontal])
-            .allowsHitTesting(false)
-    }
+/// Плавное растворение размытой картинки в фон: без заметной границы (страницы тайтла и профиля).
+enum Backdrop {
+    static let mask = LinearGradient(stops: [
+        .init(color: .black, location: 0),
+        .init(color: .black.opacity(0.85), location: 0.18),
+        .init(color: .black.opacity(0.55), location: 0.4),
+        .init(color: .black.opacity(0.25), location: 0.62),
+        .init(color: .black.opacity(0.08), location: 0.82),
+        .init(color: .clear, location: 1)
+    ], startPoint: .top, endPoint: .bottom)
 }

@@ -234,6 +234,12 @@ enum AppAudit {
         await kitsuImage("Kitsu: персонаж (MAL 1)", "myanimelist/character", 1)
         await kitsuImage("Kitsu: человек (MAL 1)", "myanimelist/people", 1)
 
+        // Поиск персонажей и людей (экран «Поиск»)
+        _ = await check("Поиск персонажей (Luffy)", "/api/characters/search", [CastPerson].self,
+                        query: [URLQueryItem(name: "search", value: "Luffy")]) { v in (v.isEmpty ? 1 : 0, "найдено \(v.count)") }
+        _ = await check("Поиск людей (Miyazaki)", "/api/people/search", [CastPerson].self,
+                        query: [URLQueryItem(name: "search", value: "Miyazaki")]) { v in (v.isEmpty ? 1 : 0, "найдено \(v.count)") }
+
         let head = "Версия \(version)\nВсего проверок: \(count.ok + count.warn + count.fail). ✅ \(count.ok), ⚠️ \(count.warn), ❌ \(count.fail). Заняло \(Int(Date().timeIntervalSince(started))) с."
         return head + "\n" + lines.joined(separator: "\n")
     }

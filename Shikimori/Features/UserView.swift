@@ -399,12 +399,12 @@ struct ProfileBackdrop: View {
 
     var body: some View {
         Color.clear
-            .frame(height: 560)
+            .frame(height: 620)
             .overlay {
-                if let u = avatarURL { RemoteImage(urls: [u]).saturation(1.3).blur(radius: 40).opacity(0.85) }
+                if let u = avatarURL { RemoteImage(urls: [u]).scaleEffect(1.3).saturation(1.3).blur(radius: 44).opacity(0.85) }
             }
             .clipped()
-            .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
+            .mask(Backdrop.mask)
             .ignoresSafeArea(edges: [.top, .horizontal])
             .offset(y: -scrollY)
             .allowsHitTesting(false)

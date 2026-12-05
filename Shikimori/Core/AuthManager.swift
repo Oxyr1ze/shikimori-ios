@@ -349,6 +349,20 @@ final class AuthManager: ObservableObject {
         }
     }
 
+    /// Поиск персонажей (на сайте тот же запрос), картинки как на сайте.
+    func searchCharacters(_ text: String) async throws -> [CastPerson] {
+        var list: [CastPerson] = try await get("/api/characters/search", query: [URLQueryItem(name: "search", value: text)])
+        for i in list.indices { list[i].fbKind = "characters" }
+        return await withPosters(list, field: "characters")
+    }
+
+    /// Поиск людей: сэйю, режиссёры, авторы манги.
+    func searchPeople(_ text: String) async throws -> [CastPerson] {
+        var list: [CastPerson] = try await get("/api/people/search", query: [URLQueryItem(name: "search", value: text)])
+        for i in list.indices { list[i].fbKind = "people" }
+        return await withPosters(list, field: "people")
+    }
+
     func person(id: Int) async throws -> PersonDetail {
         try await get("/api/people/\(id)")
     }
