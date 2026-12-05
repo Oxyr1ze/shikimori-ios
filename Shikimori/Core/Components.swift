@@ -317,7 +317,7 @@ struct TitleCard: View {
             }
         }
         .frame(width: width, alignment: .topLeading)
-        .frame(maxWidth: width == nil ? .infinity : nil, alignment: .topLeading)
+        .frame(maxWidth: width == nil ? .infinity : nil, maxHeight: width == nil ? .infinity : nil, alignment: .topLeading)
     }
 }
 
@@ -536,6 +536,7 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
     @Environment(\.colorScheme) private var scheme
 
     @State private var width: CGFloat = 0
+    @State private var dragX: CGFloat?
 
     private var pillColor: Color {
         scheme == .dark ? Color.black.opacity(0.35) : Color.black.opacity(0.08)
@@ -545,36 +546,58 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
         if stretch { stretchBody } else { scrollBody }
     }
 
-    /// Пункты на всю ширину; палец можно держать и водить по капсуле, таблетка идёт следом (как нижнее меню).
+    private func index(at x: CGFloat) -> Int {
+        guard width > 0, !items.isEmpty else { return 0 }
+        return min(max(Int(x / (width / CGFloat(items.count))), 0), items.count - 1)
+    }
+
+    /// Пункты на всю ширину. Если удерживать палец, таблетка «поднимается» стеклянной капсулой и идёт за пальцем;
+    /// пункт переключается, когда палец отпущен (как в нижнем меню).
     private var stretchBody: some View {
-        HStack(spacing: 0) {
-            ForEach(items) { item in
-                label(item, item == selection)
+        let count = max(items.count, 1)
+        let seg = width / CGFloat(count)
+        let dragging = dragX != nil
+        let selectedIndex = items.firstIndex(of: selection) ?? 0
+        let shownIndex = dragX.map { index(at: $0) } ?? selectedIndex
+        let pillX = dragX.map { min(max($0 - seg / 2, 0), max(width - seg, 0)) } ?? CGFloat(selectedIndex) * seg
+
+        return HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                label(item, i == shownIndex)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .background {
-                        if item == selection {
-                            Capsule().fill(pillColor).matchedGeometryEffect(id: "pill", in: pill)
-                        }
-                    }
-                    .accessibilityAddTraits(item == selection ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAddTraits(i == selectedIndex ? [.isButton, .isSelected] : .isButton)
             }
         }
-        .padding(4)
-        .contentShape(Capsule())
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .gesture(
-            DragGesture(minimumDistance: 0).onChanged { value in
-                guard width > 8, !items.isEmpty else { return }
-                let seg = (width - 8) / CGFloat(items.count)
-                let i = min(max(Int((value.location.x - 4) / seg), 0), items.count - 1)
-                if items[i] != selection {
-                    withAnimation(.snappy(duration: 0.3)) { selection = items[i] }
-                }
+        .background(alignment: .leading) {
+            ZStack {
+                Capsule().fill(pillColor).opacity(dragging ? 0 : 1)
+                Capsule().fill(Color.clear).glassEffect(.regular, in: Capsule()).opacity(dragging ? 1 : 0)
             }
+            .frame(width: seg)
+            .scaleEffect(dragging ? 1.12 : 1)
+            .offset(x: pillX)
+            .animation(dragging ? nil : .snappy(duration: 0.3), value: pillX)
+            .animation(.snappy(duration: 0.25), value: dragging)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .contentShape(Capsule())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    dragX = min(max(value.location.x, 0), width)
+                }
+                .onEnded { value in
+                    let target = index(at: value.location.x)
+                    withAnimation(.snappy(duration: 0.3)) {
+                        if items.indices.contains(target) { selection = items[target] }
+                        dragX = nil
+                    }
+                }
         )
-        .glassEffect(.regular.interactive(), in: Capsule())
-        .sensoryFeedback(.selection, trigger: selection)
+        .padding(4)
+        .glassEffect(.regular, in: Capsule())
+        .sensoryFeedback(.selection, trigger: shownIndex)
     }
 
     private var scrollBody: some View {
@@ -639,7 +662,7 @@ extension GlassTabBar where Label == GlassTabText {
     }
 }
 
-/// Единое появление карточек: проявляются, чуть «вырастают» и поднимаются снизу, по очереди (первые десять).
+/// Единое появление карточек: мягко проявляются и чуть «вырастают» на своих местах, по очереди слева направо (первые десять).
 /// Работает вместе с `.animation(.smooth, value: ...)` на контейнере. При включённом «Уменьшении движения» только проявляются.
 private struct AppearTransition: ViewModifier {
     let index: Int
@@ -651,9 +674,8 @@ private struct AppearTransition: ViewModifier {
         } else {
             content.transition(.asymmetric(
                 insertion: .opacity
-                    .combined(with: .scale(scale: 0.95))
-                    .combined(with: .offset(y: 14))
-                    .animation(.spring(duration: 0.5, bounce: 0.2).delay(Double(min(index, 9)) * 0.04)),
+                    .combined(with: .scale(scale: 0.96))
+                    .animation(.smooth(duration: 0.4).delay(Double(min(index, 9)) * 0.035)),
                 removal: .opacity.animation(.easeOut(duration: 0.15))
             ))
         }
