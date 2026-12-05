@@ -522,65 +522,37 @@ struct HScroll<Content: View>: View {
     }
 }
 
-/// Переключатель разделов в стиле iOS 26: стеклянная капсула, внутри двигается тёмная «таблетка» выбранного пункта.
-/// Если пункты не помещаются, ряд прокручивается, выбранный пункт сам становится на видное место.
-struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
+/// Системный переключатель iOS 26 (при удержании таблетка поднимается стеклянной «линзой»).
+/// `stretch`: пункты делят всю ширину. Иначе у каждого пункта удобная ширина по самому длинному названию,
+/// а если они не помещаются, ряд прокручивается и выбранный пункт сам становится на видное место.
+struct GlassTabBar<Item: Hashable & Identifiable>: View {
     let items: [Item]
     @Binding var selection: Item
-    /// Содержимое пункта; второй параметр: выбран ли он сейчас.
-    /// Растянуть пункты на всю ширину (для двух-трёх коротких пунктов). Иначе ряд прокручивается.
     var stretch = false
-    @ViewBuilder let label: (Item, Bool) -> Label
+    let title: (Item) -> String
 
-    @Namespace private var pill
-    @Environment(\.colorScheme) private var scheme
-
-    private var pillColor: Color {
-        scheme == .dark ? Color.black.opacity(0.35) : Color.black.opacity(0.08)
+    private var naturalWidth: CGFloat {
+        let font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        let longest = items.map { (title($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return (ceil(longest) + 36) * CGFloat(items.count)
     }
 
     var body: some View {
-        if stretch { stretchBody } else { scrollBody }
-    }
-
-    /// Для двух-трёх пунктов: системный переключатель iOS (при удержании пальца таблетка поднимается стеклянной «линзой»).
-    private var stretchBody: some View {
-        Picker("", selection: $selection) {
-            ForEach(items) { item in
-                label(item, false).tag(item)
-            }
-        }
-        .pickerStyle(.segmented)
-        .sensoryFeedback(.selection, trigger: selection)
-    }
-
-    private var scrollBody: some View {
+        let natural = naturalWidth
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(items) { item in
-                        let selected = item == selection
-                        Button {
-                            withAnimation(.snappy(duration: 0.3)) { selection = item }
-                        } label: {
-                            label(item, selected)
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 10)
-                                .background {
-                                    if selected {
-                                        Capsule().fill(pillColor).matchedGeometryEffect(id: "pill", in: pill)
-                                    }
-                                }
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .id(item.id)
+                Picker("", selection: $selection) {
+                    ForEach(items) { item in Text(title(item)).tag(item) }
+                }
+                .pickerStyle(.segmented)
+                .containerRelativeFrame(.horizontal) { length, _ in stretch ? length : max(length, natural) }
+                .background {
+                    HStack(spacing: 0) {
+                        ForEach(items) { item in Color.clear.frame(maxWidth: .infinity).id(item.id) }
                     }
                 }
-                .padding(4)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .glassEffect(.regular, in: Capsule())
             .sensoryFeedback(.selection, trigger: selection)
             .onChange(of: selection) { _, new in
                 withAnimation(.snappy) { proxy.scrollTo(new.id, anchor: .center) }
@@ -593,27 +565,6 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
 struct TabOption: Hashable, Identifiable {
     let id: Int
     let title: String
-}
-
-/// Стандартная подпись пункта GlassTabBar.
-struct GlassTabText: View {
-    let text: String
-    let selected: Bool
-    var body: some View {
-        Text(text)
-            .font(.subheadline.weight(selected ? .bold : .semibold))
-            .foregroundStyle(selected ? Color.primary : Color.secondary)
-            .lineLimit(1)
-    }
-}
-
-extension GlassTabBar where Label == GlassTabText {
-    init(items: [Item], selection: Binding<Item>, stretch: Bool = false, title: @escaping (Item) -> String) {
-        self.items = items
-        self._selection = selection
-        self.stretch = stretch
-        self.label = { GlassTabText(text: title($0), selected: $1) }
-    }
 }
 
 /// Единое появление карточек: мягко проявляются и чуть «вырастают» на своих местах, по очереди слева направо (первые десять).

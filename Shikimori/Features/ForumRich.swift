@@ -286,9 +286,10 @@ struct CollectionGroupsView: View {
                         }
                     }
                     LazyVGrid(columns: cols, spacing: 16) {
-                        ForEach(group.entries) { e in
+                        ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, e in
                             NavigationLink { destination(e) } label: { cell(e) }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pressable)
+                                .appearTransition(index % 12)
                         }
                     }
                 }

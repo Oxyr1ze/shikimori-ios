@@ -322,15 +322,7 @@ struct ForumView: View {
 
     /// Разделы: единый стеклянный переключатель со значками.
     private var sectionTabs: some View {
-        GlassTabBar(items: ForumSection.all, selection: $model.section) { s, selected in
-            HStack(spacing: 6) {
-                Image(systemName: s.icon).font(.caption.weight(.bold))
-                Text(s.title)
-                    .font(.subheadline.weight(selected ? .bold : .semibold))
-            }
-            .foregroundStyle(selected ? Color.primary : Color.secondary)
-            .lineLimit(1)
-        }
+        GlassTabBar(items: ForumSection.all, selection: $model.section) { $0.title }
     }
 
     private var skeleton: some View {
