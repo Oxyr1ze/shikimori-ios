@@ -535,7 +535,49 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
     @Namespace private var pill
     @Environment(\.colorScheme) private var scheme
 
+    @State private var width: CGFloat = 0
+
+    private var pillColor: Color {
+        scheme == .dark ? Color.black.opacity(0.35) : Color.black.opacity(0.08)
+    }
+
     var body: some View {
+        if stretch { stretchBody } else { scrollBody }
+    }
+
+    /// Пункты на всю ширину; палец можно держать и водить по капсуле, таблетка идёт следом (как нижнее меню).
+    private var stretchBody: some View {
+        HStack(spacing: 0) {
+            ForEach(items) { item in
+                label(item, item == selection)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background {
+                        if item == selection {
+                            Capsule().fill(pillColor).matchedGeometryEffect(id: "pill", in: pill)
+                        }
+                    }
+                    .accessibilityAddTraits(item == selection ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .padding(4)
+        .contentShape(Capsule())
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .gesture(
+            DragGesture(minimumDistance: 0).onChanged { value in
+                guard width > 8, !items.isEmpty else { return }
+                let seg = (width - 8) / CGFloat(items.count)
+                let i = min(max(Int((value.location.x - 4) / seg), 0), items.count - 1)
+                if items[i] != selection {
+                    withAnimation(.snappy(duration: 0.3)) { selection = items[i] }
+                }
+            }
+        )
+        .glassEffect(.regular.interactive(), in: Capsule())
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    private var scrollBody: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
@@ -545,14 +587,11 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
                             withAnimation(.snappy(duration: 0.3)) { selection = item }
                         } label: {
                             label(item, selected)
-                                .frame(maxWidth: stretch ? .infinity : nil)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 10)
                                 .background {
                                     if selected {
-                                        Capsule()
-                                            .fill(scheme == .dark ? Color.black.opacity(0.35) : Color.black.opacity(0.08))
-                                            .matchedGeometryEffect(id: "pill", in: pill)
+                                        Capsule().fill(pillColor).matchedGeometryEffect(id: "pill", in: pill)
                                     }
                                 }
                                 .contentShape(Capsule())
@@ -562,7 +601,6 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
                     }
                 }
                 .padding(4)
-                .frame(minWidth: stretch ? UIScreen.main.bounds.width - 40 : nil)
             }
             .scrollBounceBehavior(.basedOnSize)
             .glassEffect(.regular, in: Capsule())

@@ -46,17 +46,18 @@ private let twoColumns = [GridItem(.adaptive(minimum: 150), spacing: 10)]
 struct TitleCharactersScreen: View {
     let roles: [Role]
 
+    private let cols = [GridItem(.adaptive(minimum: 96), spacing: 12, alignment: .top)]
+
     private func grid(_ list: [Role]) -> some View {
-        LazyVStack(spacing: 0) {
+        LazyVGrid(columns: cols, spacing: 16) {
             ForEach(Array(list.enumerated()), id: \.offset) { i, role in
                 if let c = role.character {
-                    NavigationLink { CharacterView(id: c.id) } label: { PersonRow(person: c) }
-                        .buttonStyle(.plain)
-                    if i < list.count - 1 { Divider().padding(.leading, 72) }
+                    NavigationLink { CharacterView(id: c.id) } label: { CastAvatar(person: c, size: 88) }
+                        .buttonStyle(.pressable)
+                        .appearTransition(i % 12)
                 }
             }
         }
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     var body: some View {

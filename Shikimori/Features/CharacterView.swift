@@ -534,6 +534,12 @@ struct CastListScreen: View {
 
 struct PersonWorksScreen: View {
     @ObservedObject var model: PersonModel
+
+    private struct WorkRow: Identifiable {
+        let id: String
+        let index: Int
+        let item: WorkItem
+    }
     @State private var byDate = false
     @State private var filter: WorkFilter = .all
 
@@ -572,15 +578,15 @@ struct PersonWorksScreen: View {
                 }
                 let shown = visible(items)
                 LazyVGrid(columns: cols, alignment: .leading, spacing: 16) {
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, w in
-                        NavigationLink { TitleView(ref: MediaRef(id: w.media.id, kind: w.kind)) } label: {
-                            WorkCard(item: w)
+                    ForEach(Array(shown.enumerated()).map { WorkRow(id: "\(filter)|\(byDate)|\($0.element.id)", index: $0.offset, item: $0.element) }) { row in
+                        NavigationLink { TitleView(ref: MediaRef(id: row.item.media.id, kind: row.item.kind)) } label: {
+                            WorkCard(item: row.item)
                         }
                         .buttonStyle(.pressable)
-                        .appearTransition(index % 12)
+                        .appearTransition(row.index % 12)
                     }
                 }
-                .animation(.smooth(duration: 0.35), value: "\(filter)|\(byDate)|\(shown.count)")
+                .animation(.smooth(duration: 0.35), value: "\(filter)|\(byDate)")
             }
             .padding(20)
             .padding(.bottom, 100)
