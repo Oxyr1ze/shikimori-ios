@@ -79,7 +79,7 @@ struct CollapsibleBlocks: View {
             }
             if long {
                 Button(open ? "Свернуть" : "Читать полностью") {
-                    open.toggle()
+                    withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
                 }
                 .font(.subheadline.weight(.semibold))
             }
@@ -809,7 +809,7 @@ struct PersonView: View {
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             if grouped.count > 6 {
                 Button(allGrouped ? "Свернуть" : "Показать все (\(grouped.count))") {
-                    allGrouped.toggle()
+                    withAnimation { allGrouped.toggle() }
                 }
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)

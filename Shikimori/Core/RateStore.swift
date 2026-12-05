@@ -90,8 +90,10 @@ struct RateBadge: View {
                     .overlay(Circle().strokeBorder(.white.opacity(0.45), lineWidth: 1))
                     .padding(max(5, d * 0.28))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
             }
             .allowsHitTesting(false)
+            .animation(.spring(duration: 0.4, bounce: 0.4), value: raw)
         }
     }
 }

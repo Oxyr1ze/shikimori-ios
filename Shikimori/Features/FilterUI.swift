@@ -118,6 +118,7 @@ struct FilterChoicePage: View {
             Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).opacity(on ? 1 : 0)
         }
         .frame(width: 28, height: 28)
+        .animation(.snappy(duration: 0.15), value: on)
     }
 }
 
@@ -163,12 +164,14 @@ struct YearRangePage: View {
                 Text(verbatim: summary)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .foregroundStyle(from == 0 && to == 0 ? Color.secondary : Theme.accent)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: summary)
 
                 HScroll {
                     HStack(spacing: 8) {
                         ForEach(presets) { p in
                             let on = from == p.from && to == p.to
-                            Button { from = p.from; to = p.to } label: {
+                            Button { withAnimation(.snappy) { from = p.from; to = p.to } } label: {
                                 Text(verbatim: p.title)
                                     .font(.subheadline.weight(.semibold))
                                     .padding(.horizontal, 14).padding(.vertical, 9)

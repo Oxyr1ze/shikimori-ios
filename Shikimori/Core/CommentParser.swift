@@ -715,7 +715,7 @@ struct CommentRichText: View {
             .lineSpacing(lineSpacing)
             .environment(\.openURL, OpenURLAction { url in
                 if url.scheme == "shikispoiler" {
-                    _ = revealed.insert(url.absoluteString)
+                    withAnimation { _ = revealed.insert(url.absoluteString) }
                     return .handled
                 }
                 return .systemAction
@@ -870,7 +870,7 @@ struct SpoilerBlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                open.toggle()
+                withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
             } label: {
                 HStack(spacing: 10) {
                     Text(title)
@@ -890,6 +890,7 @@ struct SpoilerBlockView: View {
 
             if open {
                 CommentBlocksView(blocks: blocks)
+                    .transition(.opacity)
             }
         }
         .padding(12)

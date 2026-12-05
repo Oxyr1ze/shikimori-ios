@@ -65,7 +65,7 @@ struct SearchView: View {
             }
             .background(AppBackground())
             .navigationTitle("Поиск")
-            .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
+            .navigationDestination(for: MediaRef.self) { TitleView(ref: $0).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
             .searchable(text: $text, prompt: mode.prompt)
             .onSubmit(of: .search) { saveRecent(query) }
             .task(id: "\(text)|\(mode.rawValue)") { await search() }
@@ -97,6 +97,7 @@ struct SearchView: View {
                     row(item, kind: kind)
                 }
                 .buttonStyle(.pressable)
+                .matchedTransitionSource(id: MediaRef(id: item.id, kind: kind), in: zoom)
                 .appearTransition(index)
                 .simultaneousGesture(TapGesture().onEnded { saveRecent(query) })
             }

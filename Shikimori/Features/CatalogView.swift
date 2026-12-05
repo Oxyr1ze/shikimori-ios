@@ -186,6 +186,7 @@ struct CatalogView: View {
                                 TitleCard(media: item, kind: model.kind)
                             }
                             .buttonStyle(.pressable)
+                            .matchedTransitionSource(id: MediaRef(id: item.id, kind: model.kind), in: zoom)
                             .appearTransition(index % 12)
                             .onAppear { Task { await model.loadMore(after: item) } }
                         }
@@ -208,7 +209,7 @@ struct CatalogView: View {
             .background(AppBackground())
             .navigationTitle("Каталог")
             .searchable(text: $model.query, prompt: "Поиск в каталоге")
-            .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
+            .navigationDestination(for: MediaRef.self) { TitleView(ref: $0).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
             .task { if model.items.isEmpty { await model.reload() } }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
