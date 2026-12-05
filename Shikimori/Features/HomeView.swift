@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
+    @ObservedObject private var auth = AuthManager.shared
     @State private var randomRef: MediaRef?
     @State private var refreshID = UUID()
     @State private var kindRaw = MediaKind.anime.rawValue
@@ -35,6 +36,7 @@ struct HomeView: View {
             .navigationTitle("Shikimori")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    if auth.isAuthorized {
                     // Почта сайта (новости, уведомления, сообщения) открывается как сам сайт; вкладки переключаются на нём
                     Button {
                         if let name = AuthManager.shared.user?.nickname {
@@ -44,6 +46,7 @@ struct HomeView: View {
                     } label: { Image(systemName: "envelope") }
                     .tint(.primary)
                     .accessibilityLabel("Почта")
+                    }
                 }
             }
             .sheet(item: $mailURL) { SafariSheet(url: $0.url).ignoresSafeArea() }

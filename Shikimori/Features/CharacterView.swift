@@ -240,7 +240,7 @@ struct CharacterView: View {
         .background(AppBackground())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let d = model.detail {
+            if let d = model.detail, AuthManager.shared.isAuthorized {
                 ToolbarItem(placement: .topBarTrailing) {
                     FavouriteButton(linkedType: "Character", id: id, initial: d.favoured?.value)
                 }
@@ -578,8 +578,10 @@ struct PersonView: View {
         .background(AppBackground())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                PersonFavouriteMenu(id: id, detail: model.detail)
+            if AuthManager.shared.isAuthorized {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PersonFavouriteMenu(id: id, detail: model.detail)
+                }
             }
         }
         .task { if model.detail == nil { await model.load(id: id) } }

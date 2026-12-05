@@ -90,7 +90,7 @@ struct CommentsView: View {
 
     init(topicID: Int, title: String, type: String = "Topic", canPost: Bool = true) {
         self.title = title
-        self.canPost = canPost
+        self.canPost = canPost && AuthManager.shared.isAuthorized
         _model = StateObject(wrappedValue: CommentsModel(topicID: topicID, type: type))
     }
 

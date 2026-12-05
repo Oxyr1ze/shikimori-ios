@@ -6,6 +6,16 @@ struct ProfileView: View {
     @State private var confirmLogout = false
 
     var body: some View {
+        if !auth.isAuthorized {
+            GuestPrompt(icon: "person.fill", title: "Профиль",
+                        text: "Войдите в аккаунт Shikimori, чтобы увидеть свой профиль, статистику, историю и избранное.",
+                        showSettings: true)
+        } else {
+            profile
+        }
+    }
+
+    private var profile: some View {
         NavigationStack {
             Group {
                 if let user = auth.user {

@@ -192,6 +192,7 @@ enum TitleTab: CaseIterable, Hashable {
 
 struct TitleView: View {
     let ref: MediaRef
+    @ObservedObject private var auth = AuthManager.shared
     @StateObject private var model = TitleModel()
     @State private var tab: TitleTab = .info
     @Namespace private var tabPill
@@ -230,7 +231,7 @@ struct TitleView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
-            if let d = model.detail {
+            if let d = model.detail, auth.isAuthorized {
                 ToolbarItem(placement: .topBarTrailing) {
                     FavouriteButton(
                         linkedType: ref.kind == .anime ? "Anime" : (ref.kind == .manga ? "Manga" : "Ranobe"),
@@ -473,6 +474,7 @@ struct TitleView: View {
     private func actions(_ d: MediaDetail) -> some View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
+                if auth.isAuthorized {
                 Menu {
                     ForEach(RateStatus.listOrder) { st in
                         Button { Task { await model.setStatus(st) } } label: {
@@ -494,6 +496,18 @@ struct TitleView: View {
                     .padding(.vertical, 8)
                 }
                 .buttonStyle(.glassProminent)
+                } else {
+                    Button { auth.showLogin = true } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "person.crop.circle.badge.plus").font(.headline)
+                            Text("Войти, чтобы вести списки")
+                                .font(.system(size: 17, weight: .bold))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.glassProminent)
+                }
 
                 if let topic = d.topicId {
                     NavigationLink {

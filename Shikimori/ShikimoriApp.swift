@@ -35,18 +35,31 @@ struct RootView: View {
                     AppBackground()
                     ProgressView()
                 }
-            } else if !auth.isAuthorized {
-                SetupView()
             } else {
+                // Приложение открыто и без аккаунта: вход нужен только для списков, профиля, избранного и комментариев
                 MainTabs()
             }
         }
         .tint(Theme.accent)
         .task { await auth.restore() }
+        .sheet(isPresented: $auth.showLogin) {
+            NavigationStack {
+                SetupView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Отмена") { auth.showLogin = false }
+                        }
+                    }
+            }
+        }
+        .onChange(of: auth.isAuthorized) { _, now in
+            if now { auth.showLogin = false }
+        }
     }
 }
 
 struct MainTabs: View {
+    @EnvironmentObject private var auth: AuthManager
     @ObservedObject private var rates = RateStore.shared
     @ObservedObject private var router = NotificationRouter.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -55,7 +68,14 @@ struct MainTabs: View {
         TabView {
             Tab("Главная", systemImage: "house.fill") { HomeView() }
             Tab("Каталог", systemImage: "square.grid.2x2.fill") { CatalogView() }
-            Tab("Списки", systemImage: "bookmark.fill") { ListsView() }
+            Tab("Списки", systemImage: "bookmark.fill") {
+                if auth.isAuthorized {
+                    ListsView()
+                } else {
+                    GuestPrompt(icon: "bookmark.fill", title: "Ваши списки",
+                                text: "Войдите в аккаунт Shikimori, чтобы вести списки: смотрю, запланировано, просмотрено, отмечать серии и ставить оценки.")
+                }
+            }
             Tab("Профиль", systemImage: "person.fill") { ProfileView() }
             Tab(role: .search) { SearchView() }
         }
@@ -63,6 +83,15 @@ struct MainTabs: View {
             RateStore.shared.restore()
             await RateStore.shared.refresh()
             await EpisodeNotifications.shared.reschedule()
+        }
+        // вошли в аккаунт: подтягиваем списки и пересчитываем напоминания
+        .onChange(of: auth.isAuthorized) { _, now in
+            guard now else { return }
+            Task {
+                RateStore.shared.restore()
+                await RateStore.shared.refresh()
+                await EpisodeNotifications.shared.reschedule()
+            }
         }
         // нажатие на уведомление о серии открывает страницу тайтла поверх приложения
         .sheet(item: $router.pending) { open in

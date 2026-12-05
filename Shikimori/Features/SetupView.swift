@@ -13,9 +13,9 @@ struct SetupView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Shikimori")
+                Text("Вход")
                     .font(.system(size: 40, weight: .heavy))
-                Text("Войдите в свой аккаунт. Данные приложения хранятся только в защищённом хранилище вашего iPhone.")
+                Text("Войдите в свой аккаунт Shikimori. Данные приложения хранятся только в защищённом хранилище вашего iPhone.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -86,5 +86,56 @@ struct SetupView: View {
             self.error = error.localizedDescription
         }
         busy = false
+    }
+}
+
+
+/// Экран для гостя на вкладках, которым нужен аккаунт (Списки, Профиль).
+struct GuestPrompt: View {
+    let icon: String
+    let title: String
+    let text: String
+    var showSettings = false
+    @EnvironmentObject private var auth: AuthManager
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                Spacer()
+                Image(systemName: icon)
+                    .font(.system(size: 34, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 84, height: 84)
+                    .background(Theme.card, in: Circle())
+                Text(title).font(.title2.weight(.bold))
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                Button {
+                    auth.showLogin = true
+                } label: {
+                    Text("Войти в аккаунт").font(.headline).frame(maxWidth: 260)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .padding(.top, 6)
+                Spacer()
+                Spacer()
+            }
+            .frame(maxWidth: .infinity)
+            .background(AppBackground())
+            .navigationTitle(title)
+            .toolbar {
+                if showSettings {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
+                            .tint(.primary)
+                            .accessibilityLabel("Настройки")
+                    }
+                }
+            }
+        }
     }
 }

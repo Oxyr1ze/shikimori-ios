@@ -47,6 +47,8 @@ final class AuthManager: ObservableObject {
 
     @Published var user: ShikiUser?
     @Published var isReady = false
+    /// Показать окно входа (гость нажал «Войти» или функцию, которой нужен аккаунт).
+    @Published var showLogin = false
 
     private let pacer = RequestPacer()
     // Картинки людей и персонажей запоминаются на диске: при следующем открытии показываются сразу
