@@ -102,9 +102,10 @@ struct CommentsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if canPost { composer }
-                ForEach(model.comments) { c in
+                ForEach(Array(model.comments.enumerated()), id: \.element.id) { index, c in
                     CommentRowView(comment: c, blocks: model.blocks[c.id] ?? [],
                                    onReply: canPost ? { startReply(to: $0) } : nil)
+                        .appearTransition(index % 12)
                 }
                 if model.loading { ProgressView().frame(maxWidth: .infinity).padding() }
                 if model.canLoadMore && !model.loading && !model.comments.isEmpty {

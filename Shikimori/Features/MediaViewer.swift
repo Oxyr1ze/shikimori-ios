@@ -190,6 +190,7 @@ struct ScreenshotsPage: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .appearTransition(i % 12)
                 }
             }
             .padding(20)
@@ -267,9 +268,10 @@ struct VideosPage: View {
                     .padding(.horizontal, -20)
                 }
                 LazyVGrid(columns: cols, spacing: 14) {
-                    ForEach(shown) { v in
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, v in
                         Button { playing = v } label: { VideoCard(video: v) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
+                            .appearTransition(index % 12)
                     }
                 }
             }

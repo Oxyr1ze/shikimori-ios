@@ -31,6 +31,8 @@ struct HomeView: View {
                 .padding(.vertical, 12)
                 .padding(.bottom, 100)
                 .id("\(refreshID)-\(kindRaw)")
+                .transition(.opacity)
+                .animation(.smooth(duration: 0.3), value: kindRaw)
             }
             .background(AppBackground())
             .navigationTitle("Shikimori")

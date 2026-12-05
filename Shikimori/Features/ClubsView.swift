@@ -167,15 +167,17 @@ struct ClubsView: View {
             LazyVStack(spacing: 10) {
                 if !model.pinned.isEmpty {
                     clubsHeader("Избранные")
-                    ForEach(model.pinned) { club in
+                    ForEach(Array(model.pinned.enumerated()), id: \.element.id) { index, club in
                         NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
                             .buttonStyle(.plain)
+                            .appearTransition(index % 12)
                     }
                     clubsHeader("Все клубы").padding(.top, 8)
                 }
-                ForEach(model.items) { club in
+                ForEach(Array(model.items.enumerated()), id: \.element.id) { index, club in
                     NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
                         .buttonStyle(.plain)
+                        .appearTransition(index % 12)
                         .onAppear { Task { await model.loadMore(after: club) } }
                 }
                 if model.loading || !model.loaded { ProgressView().padding() }
@@ -607,7 +609,7 @@ struct ClubMembersPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                ForEach(shown, id: \.self) { u in
+                ForEach(Array(shown.enumerated()), id: \.element) { index, u in
                     NavigationLink { UserView(user: u) } label: {
                         HStack(spacing: 14) {
                             ClubAvatar(user: u, size: 48)
@@ -620,6 +622,7 @@ struct ClubMembersPage: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .appearTransition(index % 12)
                     .onAppear { Task { await loader.loadMore(after: u) } }
                 }
                 PageFooter(loading: loader.loading, error: loader.error, empty: shown.isEmpty,
@@ -657,11 +660,12 @@ struct ClubMediaPage: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(loader.items, id: \.self) { item in
+                ForEach(Array(loader.items.enumerated()), id: \.element) { index, item in
                     NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
                         TitleCard(media: item, kind: kind)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
+                    .appearTransition(index % 12)
                     .onAppear { Task { await loader.loadMore(after: item) } }
                 }
             }
@@ -693,9 +697,10 @@ struct ClubCharactersPage: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 16) {
-                ForEach(loader.items, id: \.self) { c in
+                ForEach(Array(loader.items.enumerated()), id: \.element) { index, c in
                     NavigationLink { CharacterView(id: c.id) } label: { CastAvatar(person: c) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
+                        .appearTransition(index % 12)
                         .onAppear { Task { await loader.loadMore(after: c) } }
                 }
             }
@@ -737,6 +742,7 @@ struct ClubImagesPage: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .appearTransition(i % 12)
                     .onAppear { Task { await loader.loadMore(after: img) } }
                 }
             }
@@ -814,8 +820,9 @@ struct ClubTopicsPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                ForEach(loader.items, id: \.self) { t in
+                ForEach(Array(loader.items.enumerated()), id: \.element) { index, t in
                     ClubTopicRow(topic: t)
+                        .appearTransition(index % 12)
                         .onAppear { Task { await loader.loadMore(after: t) } }
                 }
                 PageFooter(loading: loader.loading, error: loader.error, empty: loader.items.isEmpty,
@@ -895,9 +902,10 @@ struct UserClubsPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                ForEach(clubs) { club in
+                ForEach(Array(clubs.enumerated()), id: \.element.id) { index, club in
                     NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
                         .buttonStyle(.plain)
+                        .appearTransition(index % 12)
                 }
             }
             .padding(.horizontal, 20)
