@@ -479,10 +479,11 @@ struct HScroll<Content: View>: View {
 
 /// Переключатель разделов в стиле iOS 26: стеклянная капсула, внутри двигается тёмная «таблетка» выбранного пункта.
 /// Если пункты не помещаются, ряд прокручивается, выбранный пункт сам становится на видное место.
-struct GlassTabBar<Item: Hashable & Identifiable>: View {
+struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
     let items: [Item]
     @Binding var selection: Item
-    let title: (Item) -> String
+    /// Содержимое пункта; второй параметр: выбран ли он сейчас.
+    @ViewBuilder let label: (Item, Bool) -> Label
 
     @Namespace private var pill
     @Environment(\.colorScheme) private var scheme
@@ -496,9 +497,7 @@ struct GlassTabBar<Item: Hashable & Identifiable>: View {
                         Button {
                             withAnimation(.snappy(duration: 0.3)) { selection = item }
                         } label: {
-                            Text(title(item))
-                                .font(.subheadline.weight(selected ? .bold : .semibold))
-                                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                            label(item, selected)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 10)
                                 .background {

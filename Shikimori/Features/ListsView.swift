@@ -432,33 +432,23 @@ struct ListsView: View {
     // MARK: Вкладки статусов (названия как на сайте, у манги свои)
 
     private var statusTabs: some View {
-        HScroll {
-            HStack(spacing: 8) {
-                ForEach(RateStatus.listOrder) { s in
-                    let selected = s == model.status
-                    Button { model.status = s } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: rateGlyph(s.rawValue))
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(selected ? Color.white : listStatusColor(s.rawValue))
-                            Text(s.title(for: model.kind)).font(.subheadline.weight(selected ? .bold : .medium))
-                            if let n = model.count(s) {
-                                Text("\(n)")
-                                    .font(.caption.weight(.bold))
-                                    .padding(.horizontal, 7).padding(.vertical, 2)
-                                    .background(selected ? Color.white.opacity(0.28) : Color.secondary.opacity(0.2), in: Capsule())
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .foregroundStyle(selected ? Color.white : Color.primary)
-                        .glassEffect(selected ? .regular.tint(listStatusColor(s.rawValue).opacity(0.85)) : .regular, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
+        GlassTabBar(items: RateStatus.listOrder, selection: $model.status) { s, selected in
+            HStack(spacing: 6) {
+                Image(systemName: rateGlyph(s.rawValue))
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(listStatusColor(s.rawValue))
+                Text(s.title(for: model.kind))
+                    .font(.subheadline.weight(selected ? .bold : .semibold))
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                if let n = model.count(s) {
+                    Text("\(n)")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Color.secondary.opacity(selected ? 0.3 : 0.2), in: Capsule())
                 }
             }
         }
-        .scrollClipDisabled()
     }
 
     // MARK: Низ списка: загрузка, пусто, ошибка
