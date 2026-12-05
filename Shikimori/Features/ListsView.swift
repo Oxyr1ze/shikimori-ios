@@ -506,9 +506,7 @@ struct ListsView: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
-                    if total > 0 {
-                        RateBar(value: Double(done), total: Double(total), color: color, height: 6, onPoster: false)
-                    }
+                    RateBar(value: Double(done), total: Double(total), color: color, height: 6, onPoster: false)
                     Text(total > 0 ? "\(done) / \(total) \(unit)" : "\(done) \(unit)")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -559,9 +557,7 @@ struct ListsView: View {
                             }
                         }
                         Spacer(minLength: 2)
-                        if total > 0 {
-                            RateBar(value: Double(done), total: Double(total), color: color, height: 6, onPoster: false)
-                        }
+                        RateBar(value: Double(done), total: Double(total), color: color, height: 6, onPoster: false)
                         HStack(spacing: 8) {
                             Text(total > 0 ? "\(done) / \(total) \(unit)" : "\(done) \(unit)")
                                 .font(.caption.weight(.bold))
