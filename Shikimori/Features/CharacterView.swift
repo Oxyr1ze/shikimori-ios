@@ -122,37 +122,74 @@ struct InfoRowsCard: View {
     }
 }
 
-/// Шапка: фото слева, названия справа без повторов.
+/// Размытая картинка за шапкой: растворяется в фон без видимой границы и уезжает вместе с прокруткой.
+struct PosterBackdrop: View {
+    let urls: [URL]
+    let scrollY: CGFloat
+
+    var body: some View {
+        Color.clear
+            .frame(height: 620)
+            .overlay {
+                if !urls.isEmpty { RemoteImage(urls: urls).scaleEffect(1.3).saturation(1.3).blur(radius: 44).opacity(0.85) }
+            }
+            .clipped()
+            .mask(Backdrop.mask)
+            .ignoresSafeArea(edges: [.top, .horizontal])
+            .offset(y: -scrollY)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Шапка: крупное фото по центру, под ним названия, плашки и (по желанию) профессия.
 struct PersonHeader: View {
     let posters: [URL]
     let title: String
     let others: [String]
     var badge: String? = nil
+    var chips: [String] = []
     @State private var viewer: ViewerState?
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 16) {
+        VStack(spacing: 6) {
             Button {
                 if !posters.isEmpty { viewer = ViewerState(images: [posters], index: 0) }
             } label: {
-                PosterView(urls: posters, radius: 22, placeholder: "person.fill").frame(width: 128)
+                PosterView(urls: posters, radius: 26, placeholder: "person.fill")
+                    .frame(width: 164)
+                    .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
             }
-            .buttonStyle(.plain)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.title2.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
-                ForEach(others, id: \.self) { n in
-                    Text(n).font(.footnote).foregroundStyle(.secondary)
-                }
-                if let badge, !badge.isEmpty {
-                    Text(badge)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Theme.accent.opacity(0.14), in: Capsule())
-                }
+            .buttonStyle(.pressable)
+            .padding(.bottom, 12)
+
+            Text(title)
+                .font(.system(size: 30, weight: .heavy))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(others, id: \.self) { n in
+                Text(n).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
-            Spacer(minLength: 0)
+            if let badge, !badge.isEmpty {
+                Text(badge)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 14).padding(.vertical, 5)
+                    .background(Theme.accent.opacity(0.18), in: Capsule())
+                    .padding(.top, 6)
+            }
+            if !chips.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(chips, id: \.self) { c in
+                        Text(c)
+                            .font(.footnote.weight(.bold))
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                }
+                .padding(.top, 8)
+            }
         }
+        .frame(maxWidth: .infinity)
         .fullScreenCover(item: $viewer) { ImageViewer(images: $0.images, index: $0.index) }
     }
 }
@@ -191,19 +228,36 @@ final class CharacterModel: ObservableObject {
 struct CharacterView: View {
     let id: Int
     @StateObject private var model = CharacterModel()
+    @State private var scrollY: CGFloat = 0
+
+    private func chips(_ d: CharacterDetail) -> [String] {
+        let manga = (d.mangas ?? []).filter { !$0.isRanobe }.count
+        let ranobe = (d.mangas ?? []).filter { $0.isRanobe }.count
+        var list: [String] = []
+        if let n = d.animes?.count, n > 0 { list.append("\(n) аниме") }
+        if manga > 0 { list.append("\(manga) манга") }
+        if ranobe > 0 { list.append("\(ranobe) ранобэ") }
+        return list
+    }
 
     var body: some View {
         ScrollView {
             if let d = model.detail {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 22) {
                     PersonHeader(
                         posters: d.posterURLs,
                         title: d.title,
-                        others: uniqueNames([d.name, d.japanese, d.altname], excluding: d.title)
+                        others: uniqueNames([d.name, d.japanese, d.altname], excluding: d.title),
+                        chips: chips(d)
                     )
+
+                    CommentsLink(topicID: d.topicId, title: d.title)
 
                     if !model.description.isEmpty {
                         CollapsibleBlocks(blocks: model.description)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
 
                     if let seyu = d.seyu, !seyu.isEmpty {
@@ -213,7 +267,7 @@ struct CharacterView: View {
                                 HStack(alignment: .top, spacing: 14) {
                                     ForEach(seyu, id: \.id) { p in
                                         NavigationLink { PersonView(id: p.id) } label: { CastAvatar(person: p) }
-                                            .buttonStyle(.plain)
+                                            .buttonStyle(.pressable)
                                     }
                                 }
                             }
@@ -226,10 +280,9 @@ struct CharacterView: View {
                         .padding(.horizontal, -20)
                     MediaRow(title: "Ранобэ", items: (d.mangas ?? []).filter { $0.isRanobe }, kind: .ranobe)
                         .padding(.horizontal, -20)
-
-                    CommentsLink(topicID: d.topicId, title: d.title)
                 }
                 .padding(20)
+                .padding(.top, 50)
                 .padding(.bottom, 100)
             } else if let message = model.error {
                 ErrorBanner(message: message) { Task { await model.load(id: id) } }.padding(.top, 40)
@@ -237,8 +290,17 @@ struct CharacterView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
             }
         }
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top
+        } action: { _, new in
+            scrollY = max(0, new)
+        }
+        .background(alignment: .top) {
+            if let d = model.detail { PosterBackdrop(urls: d.posterURLs, scrollY: scrollY) }
+        }
         .background(AppBackground())
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             if let d = model.detail, AuthManager.shared.isAuthorized {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -536,6 +598,7 @@ struct PersonView: View {
     let id: Int
     @StateObject private var model = PersonModel()
     @State private var allGrouped = false
+    @State private var scrollY: CGFloat = 0
 
     private let previewWorks = 10
     private let previewRoles = 20
@@ -568,6 +631,7 @@ struct PersonView: View {
             if let d = model.detail {
                 content(d)
                     .padding(20)
+                    .padding(.top, 50)
                     .padding(.bottom, 100)
             } else if let message = model.error {
                 ErrorBanner(message: message) { Task { await model.load(id: id) } }.padding(.top, 40)
@@ -575,8 +639,17 @@ struct PersonView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
             }
         }
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top
+        } action: { _, new in
+            scrollY = max(0, new)
+        }
+        .background(alignment: .top) {
+            if let d = model.detail { PosterBackdrop(urls: d.posterURLs, scrollY: scrollY) }
+        }
         .background(AppBackground())
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             if AuthManager.shared.isAuthorized {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -600,8 +673,17 @@ struct PersonView: View {
                 others: uniqueNames([d.name, d.japanese], excluding: d.title),
                 badge: d.jobTitle
             )
-            if !rows.isEmpty { InfoRowsCard(rows: rows) }
-            if !grouped.isEmpty { groupedCard(grouped) }
+
+            statTiles(roles: chars.count, projects: works.count)
+
+            CommentsLink(topicID: d.topicId, title: d.title)
+
+            if !rows.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Информация").font(.title3.weight(.bold))
+                    InfoRowsCard(rows: rows)
+                }
+            }
 
             if !chars.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
@@ -610,7 +692,8 @@ struct PersonView: View {
                         HStack(alignment: .top, spacing: 14) {
                             ForEach(chars.prefix(previewRoles), id: \.id) { c in
                                 NavigationLink { CharacterView(id: c.id) } label: { CastAvatar(person: c) }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.pressable)
+                                    .ribbonScrollEffect()
                             }
                         }
                     }
@@ -626,15 +709,37 @@ struct PersonView: View {
                                 NavigationLink { TitleView(ref: MediaRef(id: w.media.id, kind: w.kind)) } label: {
                                     WorkCard(item: w, width: 124)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pressable)
+                                .ribbonScrollEffect()
                             }
                         }
                     }
                 }
             }
 
-            CommentsLink(topicID: d.topicId, title: d.title)
+            if !grouped.isEmpty { groupedCard(grouped) }
         }
+    }
+
+    /// Плитки с числами под шапкой: сколько ролей и проектов.
+    @ViewBuilder
+    private func statTiles(roles: Int, projects: Int) -> some View {
+        if roles > 0 || projects > 0 {
+            HStack(spacing: 10) {
+                if roles > 0 { statTile(roles, "ролей") }
+                if projects > 0 { statTile(projects, "проектов") }
+            }
+        }
+    }
+
+    private func statTile(_ value: Int, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text("\(value)").font(.title2.weight(.heavy))
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func groupedCard(_ grouped: [RoleCount]) -> some View {
@@ -642,13 +747,26 @@ struct PersonView: View {
             Text("Роли в аниме и манге").font(.title3.weight(.bold))
             VStack(spacing: 0) {
                 let shown = allGrouped ? grouped : Array(grouped.prefix(6))
+                let top = max(1, grouped.map(\.count).max() ?? 1)
                 ForEach(Array(shown.enumerated()), id: \.offset) { i, r in
-                    HStack {
-                        Text(r.name).font(.subheadline)
-                        Spacer(minLength: 8)
-                        Text("\(r.count)").font(.subheadline.weight(.bold))
+                    VStack(spacing: 7) {
+                        HStack {
+                            Text(r.name).font(.subheadline)
+                            Spacer(minLength: 8)
+                            Text("\(r.count)").font(.subheadline.weight(.bold))
+                        }
+                        GrowBar { progress in
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.primary.opacity(0.10))
+                                    Capsule().fill(Theme.accentGradient)
+                                        .frame(width: max(4, g.size.width * CGFloat(r.count) / CGFloat(top)) * progress)
+                                }
+                            }
+                        }
+                        .frame(height: 6)
                     }
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 10)
                     if i < shown.count - 1 { Divider() }
                 }
             }
