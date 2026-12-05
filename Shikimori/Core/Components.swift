@@ -191,7 +191,7 @@ struct RemoteImage: View {
     var body: some View {
         Group {
             if let shown = image ?? urls.first.flatMap({ ImageCache.inMemory($0, maxPixel: maxPixel) }) {
-                Image(uiImage: shown).resizable().scaledToFill().transition(.opacity)
+                Image(uiImage: shown).resizable().scaledToFill()
             } else if failed, let placeholder {
                 ImagePlaceholder(symbol: placeholder)
             } else {
@@ -204,7 +204,7 @@ struct RemoteImage: View {
                 for u in preview where u != urls.first {
                     let m = maxPixel
                     if let c = await Task.detached(priority: .userInitiated, operation: { ImageCache.cached(u, maxPixel: m) }).value {
-                        withAnimation(.easeOut(duration: 0.25)) { image = c }
+                        image = c
                         break
                     }
                 }
@@ -214,7 +214,7 @@ struct RemoteImage: View {
                 if ExternalImages.isFallback(u) { real = await ExternalImages.resolve(u) } else { real = u }
                 guard let real else { continue }
                 if let img = await ImageCache.fetch(real, maxPixel: maxPixel) {
-                    withAnimation(.easeOut(duration: 0.25)) { image = img }
+                    image = img
                     return
                 }
             }
@@ -223,7 +223,7 @@ struct RemoteImage: View {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 for u in urls where !ExternalImages.isFallback(u) {
                     if Task.isCancelled { return }
-                    if let img = await ImageCache.fetch(u, maxPixel: maxPixel) { withAnimation(.easeOut(duration: 0.25)) { image = img }; return }
+                    if let img = await ImageCache.fetch(u, maxPixel: maxPixel) { image = img; return }
                 }
             }
             failed = true
@@ -485,7 +485,7 @@ func shortCount(_ n: Int) -> String {
 struct SegmentedBar: View {
     let segments: [(color: Color, count: Int)]
     var height: CGFloat = 10
-    @State private var grown = false
+    @State private var grown = true
 
     var body: some View {
         GeometryReader { geo in
@@ -506,7 +506,7 @@ struct SegmentedBar: View {
             .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * (grown ? 1 : 0)) }
         }
         .frame(height: height)
-        .onAppear { withAnimation(.smooth(duration: 0.8).delay(0.1)) { grown = true } }
+        .onAppear { grown = true }
     }
 }
 
@@ -561,14 +561,14 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
                     ForEach(items) { item in
                         let selected = item == selection
                         Button {
-                            withAnimation(.snappy(duration: 0.3)) { selection = item }
+                            selection = item
                         } label: {
                             label(item, selected)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 10)
                                 .background {
                                     if selected {
-                                        Capsule().fill(pillColor).matchedGeometryEffect(id: "pill", in: pill)
+                                        Capsule().fill(pillColor)
                                     }
                                 }
                                 .contentShape(Capsule())
@@ -583,7 +583,7 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
             .glassEffect(.regular, in: Capsule())
             .sensoryFeedback(.selection, trigger: selection)
             .onChange(of: selection) { _, new in
-                withAnimation(.snappy) { proxy.scrollTo(new.id, anchor: .center) }
+                proxy.scrollTo(new.id, anchor: .center)
             }
         }
     }
@@ -620,27 +620,13 @@ extension GlassTabBar where Label == GlassTabText {
 /// Анимация самой карточки на месте (без переходов вставки/удаления, поэтому ничего не «летит»). При «Уменьшении движения» только проявляются.
 private struct AppearTransition: ViewModifier {
     let index: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .scaleEffect(shown || reduceMotion ? 1 : 0.96)
-            .onAppear {
-                guard !shown else { return }
-                withAnimation(.smooth(duration: 0.4).delay(Double(min(index, 9)) * 0.035)) { shown = true }
-            }
-    }
+    func body(content: Content) -> some View { content }
 }
 
 /// Нажатие на карточку: пружинистое «вдавливание» (как на домашнем экране iOS).
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .opacity(configuration.isPressed ? 0.88 : 1)
-            .animation(.spring(duration: 0.25, bounce: 0.3), value: configuration.isPressed)
     }
 }
 
@@ -653,11 +639,7 @@ extension View {
 
     /// Карточки в горизонтальных лентах чуть уменьшаются и бледнеют у краёв экрана.
     func ribbonScrollEffect() -> some View {
-        scrollTransition(axis: .horizontal) { content, phase in
-            content
-                .opacity(phase.isIdentity ? 1 : 0.55)
-                .scaleEffect(phase.isIdentity ? 1 : 0.93)
-        }
+        self
     }
 }
 
@@ -665,11 +647,11 @@ extension View {
 /// Полоска, которая «вырастает» слева направо при первом появлении. Внутрь передаётся доля 0...1.
 struct GrowBar<Content: View>: View {
     @ViewBuilder let content: (CGFloat) -> Content
-    @State private var grown = false
+    @State private var grown = true
 
     var body: some View {
         content(grown ? 1 : 0)
-            .onAppear { withAnimation(.smooth(duration: 0.7).delay(0.05)) { grown = true } }
+            .onAppear { grown = true }
     }
 }
 
@@ -692,9 +674,5 @@ struct ShimmerView: View {
         }
         .clipped()
         .allowsHitTesting(false)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { t = 1 }
-        }
     }
 }

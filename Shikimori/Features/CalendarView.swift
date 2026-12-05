@@ -203,7 +203,7 @@ struct CalendarView: View {
                         let on = day.id == selected
                         let isToday = Calendar.current.isDateInToday(day.id)
                         Button {
-                            withAnimation(.snappy) { selected = day.id }
+                            selected = day.id
                         } label: {
                             VStack(spacing: 3) {
                                 Text(Self.weekdayShort.string(from: day.id).capitalized)
@@ -227,7 +227,7 @@ struct CalendarView: View {
                 .padding(.vertical, 8)
             }
             .onChange(of: selected) { _, new in
-                withAnimation { proxy.scrollTo(new, anchor: .center) }
+                proxy.scrollTo(new, anchor: .center)
             }
             .onAppear { proxy.scrollTo(selected, anchor: .center) }
         }

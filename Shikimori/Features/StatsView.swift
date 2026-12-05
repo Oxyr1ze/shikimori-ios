@@ -66,7 +66,7 @@ struct StatsView: View {
                         VStack(spacing: 0) {
                             ForEach(Array(statuses.enumerated()), id: \.element.name) { i, s in
                                 Button {
-                                    withAnimation(.snappy(duration: 0.3)) { selected = selected == s.name ? nil : s.name }
+                                    selected = selected == s.name ? nil : s.name
                                 } label: {
                                     HStack(spacing: 10) {
                                         Circle().fill(color(s.name)).frame(width: 10, height: 10)
@@ -102,10 +102,7 @@ struct StatsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .task(id: kind) {
-                sweep = 0
-                shownTotal = 0
-                try? await Task.sleep(nanoseconds: 80_000_000)
-                withAnimation(.smooth(duration: 1.0)) { sweep = 1; shownTotal = total }
+                sweep = 1; shownTotal = total
             }
         }
     }
@@ -115,7 +112,6 @@ struct StatsView: View {
     private func tile(_ value: String, _ label: String) -> some View {
         VStack(spacing: 2) {
             Text(value).font(.title2.weight(.heavy)).minimumScaleFactor(0.7).lineLimit(1)
-                .contentTransition(.numericText())
             Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
@@ -149,17 +145,14 @@ struct StatsView: View {
             VStack(spacing: 2) {
                 if let sel = statuses.first(where: { $0.name == selected }) {
                     Text("\(sel.size)").font(.system(size: 34, weight: .heavy))
-                        .contentTransition(.numericText())
                     Text("\(title(sel.name)) · \(percent(sel.size))%").font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text("\(shownTotal)").font(.system(size: 34, weight: .heavy))
-                        .contentTransition(.numericText())
                     Text("тайтлов").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
         .padding(12)
-        .animation(.smooth(duration: 0.3), value: selected)
     }
 
     private func summary(_ value: String, _ label: String) -> some View {

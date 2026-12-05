@@ -245,7 +245,7 @@ struct ListsView: View {
                     }
                 }
                 .sensoryFeedback(.impact(weight: .medium), trigger: bumpTick)
-                .navigationDestination(for: MediaRef.self) { TitleView(ref: $0).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
+                .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
                 .task(id: "\(model.kind.rawValue)-\(model.status.rawValue)") { await model.load() }
                 .onChange(of: model.kind) { _, _ in filter = ListFilter() }
                 .refreshable { await model.forceReload() }
@@ -282,11 +282,9 @@ struct ListsView: View {
                     LazyVGrid(columns: columns, spacing: 16) {
                         ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
                             if let media = entry.media { tile(entry, media)
-                                .matchedTransitionSource(id: MediaRef(id: media.id, kind: model.kind), in: zoom)
                                 .appearTransition(index) }
                         }
                     }
-                    .animation(.smooth(duration: 0.35), value: listAnimationKey)
                     if showFooter { footer }
                 }
                 .padding(.horizontal, 20)
@@ -302,7 +300,6 @@ struct ListsView: View {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
                     if let media = entry.media {
                         row(entry, media)
-                            .matchedTransitionSource(id: MediaRef(id: media.id, kind: model.kind), in: zoom)
                             .appearTransition(index)
                             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
                             .listRowSeparator(.hidden)
@@ -336,7 +333,6 @@ struct ListsView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .contentMargins(.bottom, 100, for: .scrollContent)
-            .animation(.smooth(duration: 0.35), value: listAnimationKey)
         }
     }
 
@@ -455,8 +451,6 @@ struct ListsView: View {
                     Text("\(n)")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(selected ? Color.primary : Color.secondary)
-                        .contentTransition(.numericText())
-                        .animation(.smooth, value: n)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(Color.secondary.opacity(selected ? 0.3 : 0.2), in: Capsule())
                 }
@@ -513,8 +507,6 @@ struct ListsView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .contentTransition(.numericText())
-                        .animation(.smooth, value: done)
                 }
             }
             .buttonStyle(.pressable)
@@ -623,7 +615,6 @@ private struct RateBar: View {
                     .fill(LinearGradient(colors: [color, color.opacity(0.75)], startPoint: .leading, endPoint: .trailing))
                     .frame(width: g.size.width * CGFloat(total > 0 ? min(value / total, 1) : 0))
             }
-            .animation(.smooth(duration: 0.45), value: value)
             .clipShape(RoundedRectangle(cornerRadius: onPoster ? 0 : height / 2, style: .continuous))
         }
         .frame(height: height)

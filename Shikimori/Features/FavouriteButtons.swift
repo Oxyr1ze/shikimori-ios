@@ -17,7 +17,6 @@ struct FavouriteButton: View {
         } label: {
             Image(systemName: on ? "heart.fill" : "heart")
                 .foregroundStyle(on ? Theme.accent : Color.primary)
-                .symbolEffect(.bounce, value: on)
         }
         .disabled(busy)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
