@@ -129,7 +129,7 @@ private struct FavouritePage: View {
                             TitleCard(media: item, kind: kind)
                         }
                         .buttonStyle(.pressable)
-                        .appearTransition(index % 12)
+                        .appearTransition(index)
                     }
                 }
                 .padding(20)
@@ -140,7 +140,7 @@ private struct FavouritePage: View {
                             CastAvatar(person: p, size: 88)
                         }
                         .buttonStyle(.pressable)
-                        .appearTransition(index % 12)
+                        .appearTransition(index)
                     }
                 }
                 .padding(20)
@@ -276,7 +276,7 @@ private struct FriendsPage: View {
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .appearTransition(index % 12)
+                    .appearTransition(index)
                 }
                 if shown.isEmpty {
                     ContentUnavailableView("Никого не найдено", systemImage: "magnifyingglass").padding(.top, 30)

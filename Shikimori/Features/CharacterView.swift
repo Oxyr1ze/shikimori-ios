@@ -519,7 +519,7 @@ struct CastListScreen: View {
                 ForEach(Array(people.enumerated()), id: \.element.id) { index, p in
                     NavigationLink { PersonView(id: p.id) } label: { CastAvatar(person: p) }
                         .buttonStyle(.pressable)
-                        .appearTransition(index % 12)
+                        .appearTransition(index)
                 }
             }
             .padding(20)
@@ -584,7 +584,7 @@ struct PersonWorksScreen: View {
                             WorkCard(item: row.item)
                         }
                         .buttonStyle(.pressable)
-                        .appearTransition(row.index % 12)
+                        .appearTransition(row.index)
                     }
                 }
             }
@@ -616,7 +616,7 @@ struct PersonRolesScreen: View {
                 SortPicker(byDate: $byDate)
                 ForEach(Array(groups.enumerated()).map { Row(id: "\(byDate)-\($0.offset)", index: $0.offset, group: $0.element) }) { row in
                     RoleGroupCard(group: row.group)
-                        .appearTransition(row.index % 12)
+                        .appearTransition(row.index)
                 }
             }
             .padding(20)

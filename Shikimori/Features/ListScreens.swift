@@ -54,7 +54,7 @@ struct TitleCharactersScreen: View {
                 if let c = role.character {
                     NavigationLink { CharacterView(id: c.id) } label: { CastAvatar(person: c, size: 88) }
                         .buttonStyle(.pressable)
-                        .appearTransition(i % 12)
+                        .appearTransition(i)
                 }
             }
         }
@@ -126,7 +126,7 @@ struct SimilarScreen: View {
                         TitleCard(media: item, kind: kind)
                     }
                     .buttonStyle(.pressable)
-                    .appearTransition(index % 12)
+                    .appearTransition(index)
                 }
             }
             .padding(20)

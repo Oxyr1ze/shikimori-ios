@@ -187,7 +187,7 @@ struct CatalogView: View {
                             }
                             .buttonStyle(.pressable)
                             .matchedTransitionSource(id: MediaRef(id: item.id, kind: model.kind), in: zoom)
-                            .appearTransition(index % 12)
+                            .appearTransition(index)
                             .onAppear { Task { await model.loadMore(after: item) } }
                         }
                     }

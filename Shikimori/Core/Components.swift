@@ -390,7 +390,7 @@ struct MediaItemsScreen: View {
                         TitleCard(media: item, kind: kind)
                     }
                     .buttonStyle(.pressable)
-                    .appearTransition(index % 12)
+                    .appearTransition(index)
                 }
             }
             .padding(20)
@@ -621,7 +621,14 @@ extension GlassTabBar where Label == GlassTabText {
 private struct AppearTransition: ViewModifier {
     let index: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
+    @State private var shown: Bool
+
+    /// Анимируется только первая волна (первые карточки на экране). Всё, что ниже и подгружается при прокрутке,
+    /// сразу на месте, чтобы при листании карточки не «догоняли» глаз.
+    init(index: Int) {
+        self.index = index
+        _shown = State(initialValue: index >= 9)
+    }
 
     func body(content: Content) -> some View {
         content
@@ -629,7 +636,7 @@ private struct AppearTransition: ViewModifier {
             .scaleEffect(shown || reduceMotion ? 1 : 0.97)
             .onAppear {
                 guard !shown else { return }
-                withAnimation(.smooth(duration: 0.45).delay(Double(min(index, 8)) * 0.03)) { shown = true }
+                withAnimation(.smooth(duration: 0.4).delay(Double(index) * 0.03)) { shown = true }
             }
     }
 }

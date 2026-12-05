@@ -293,7 +293,7 @@ struct ForumView: View {
                         row(topic)
                     }
                     .buttonStyle(.pressable)
-                    .appearTransition(index % 12)
+                    .appearTransition(index)
                     .onAppear {
                         if topic.id == model.topics.last?.id { Task { await model.loadMore() } }
                     }

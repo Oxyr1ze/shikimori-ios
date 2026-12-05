@@ -267,7 +267,7 @@ struct CalendarView: View {
                                 cell(item)
                             }
                             .buttonStyle(.pressable)
-                            .appearTransition(index % 12)
+                            .appearTransition(index)
                         }
                     }
                 }

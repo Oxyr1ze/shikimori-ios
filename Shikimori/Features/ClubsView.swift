@@ -170,14 +170,14 @@ struct ClubsView: View {
                     ForEach(Array(model.pinned.enumerated()), id: \.element.id) { index, club in
                         NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
                             .buttonStyle(.plain)
-                            .appearTransition(index % 12)
+                            .appearTransition(index)
                     }
                     clubsHeader("Все клубы").padding(.top, 8)
                 }
                 ForEach(Array(model.items.enumerated()), id: \.element.id) { index, club in
                     NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
                         .buttonStyle(.plain)
-                        .appearTransition(index % 12)
+                        .appearTransition(index)
                         .onAppear { Task { await model.loadMore(after: club) } }
                 }
                 if model.loading || !model.loaded { ProgressView().padding() }
@@ -622,7 +622,7 @@ struct ClubMembersPage: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .appearTransition(index % 12)
+                    .appearTransition(index)
                     .onAppear { Task { await loader.loadMore(after: u) } }
                 }
                 PageFooter(loading: loader.loading, error: loader.error, empty: shown.isEmpty,
@@ -665,7 +665,7 @@ struct ClubMediaPage: View {
                         TitleCard(media: item, kind: kind)
                     }
                     .buttonStyle(.pressable)
-                    .appearTransition(index % 12)
+                    .appearTransition(index)
                     .onAppear { Task { await loader.loadMore(after: item) } }
                 }
             }
@@ -700,7 +700,7 @@ struct ClubCharactersPage: View {
                 ForEach(Array(loader.items.enumerated()), id: \.element) { index, c in
                     NavigationLink { CharacterView(id: c.id) } label: { CastAvatar(person: c) }
                         .buttonStyle(.pressable)
-                        .appearTransition(index % 12)
+                        .appearTransition(index)
                         .onAppear { Task { await loader.loadMore(after: c) } }
                 }
             }
@@ -742,7 +742,7 @@ struct ClubImagesPage: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .appearTransition(i % 12)
+                    .appearTransition(i)
                     .onAppear { Task { await loader.loadMore(after: img) } }
                 }
             }
@@ -822,7 +822,7 @@ struct ClubTopicsPage: View {
             LazyVStack(spacing: 10) {
                 ForEach(Array(loader.items.enumerated()), id: \.element) { index, t in
                     ClubTopicRow(topic: t)
-                        .appearTransition(index % 12)
+                        .appearTransition(index)
                         .onAppear { Task { await loader.loadMore(after: t) } }
                 }
                 PageFooter(loading: loader.loading, error: loader.error, empty: loader.items.isEmpty,
@@ -905,7 +905,7 @@ struct UserClubsPage: View {
                 ForEach(Array(clubs.enumerated()), id: \.element.id) { index, club in
                     NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
                         .buttonStyle(.plain)
-                        .appearTransition(index % 12)
+                        .appearTransition(index)
                 }
             }
             .padding(.horizontal, 20)

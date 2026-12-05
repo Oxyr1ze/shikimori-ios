@@ -190,7 +190,7 @@ struct ScreenshotsPage: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .appearTransition(i % 12)
+                    .appearTransition(i)
                 }
             }
             .padding(20)
@@ -271,7 +271,7 @@ struct VideosPage: View {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, v in
                         Button { playing = v } label: { VideoCard(video: v) }
                             .buttonStyle(.pressable)
-                            .appearTransition(index % 12)
+                            .appearTransition(index)
                     }
                 }
             }

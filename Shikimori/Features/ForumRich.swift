@@ -289,7 +289,7 @@ struct CollectionGroupsView: View {
                         ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, e in
                             NavigationLink { destination(e) } label: { cell(e) }
                                 .buttonStyle(.pressable)
-                                .appearTransition(index % 12)
+                                .appearTransition(index)
                         }
                     }
                 }

@@ -266,7 +266,7 @@ struct MediaGrid: View {
                         TitleCard(media: item, kind: source.kind)
                     }
                     .buttonStyle(.pressable)
-                    .appearTransition(index % 12)
+                    .appearTransition(index)
                     .onAppear { Task { await source.loadMore(after: item) } }
                 }
             }
