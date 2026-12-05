@@ -51,7 +51,7 @@ struct FavouritesSection: View {
         if !all.isEmpty {
             VStack(alignment: .leading, spacing: 20) {
                 if all.count > 1 { filterBar(all) }
-                ForEach(list) { group in
+                ForEach(Array(list.enumerated()), id: \.element.id) { index, group in
                     VStack(alignment: .leading, spacing: 10) {
                         NavigationLink { FavouritePage(group: group) } label: {
                             HStack(spacing: 6) {
@@ -64,34 +64,21 @@ struct FavouritesSection: View {
                         .buttonStyle(.plain)
                         strip(group)
                     }
+                    .appearTransition(index)
                 }
             }
+            .animation(.smooth(duration: 0.35), value: filter)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func filterBar(_ all: [FavGroup]) -> some View {
-        HScroll {
-            HStack(spacing: 8) {
-                chip("Всё", nil)
-                ForEach(all) { chip($0.title, $0.title) }
-            }
-        }
-    }
-
-    private func chip(_ text: String, _ value: String?) -> some View {
-        let on = filter == value
-        return Button {
-            withAnimation(.easeInOut(duration: 0.15)) { filter = value }
-        } label: {
-            Text(text)
-                .font(.subheadline.weight(on ? .bold : .semibold))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .foregroundStyle(on ? Color.white : Color.primary)
-                .background(on ? AnyShapeStyle(Theme.accent.opacity(0.85)) : AnyShapeStyle(Color.primary.opacity(0.1)), in: Capsule())
-        }
-        .buttonStyle(.plain)
+        let options = [TabOption(id: -1, title: "Всё")] + all.enumerated().map { TabOption(id: $0.offset, title: $0.element.title) }
+        let current = options.first { $0.id == -1 ? filter == nil : filter == $0.title } ?? options[0]
+        return GlassTabBar(
+            items: options,
+            selection: Binding(get: { current }, set: { filter = $0.id == -1 ? nil : $0.title })
+        ) { $0.title }
     }
 
     @ViewBuilder
@@ -522,12 +509,14 @@ struct HistoryScreen: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                Picker("Раздел", selection: $filter) {
-                    Text("Всё").tag(0)
-                    Text("Аниме").tag(1)
-                    Text("Манга").tag(2)
-                }
-                .pickerStyle(.segmented)
+                GlassTabBar(
+                    items: [TabOption(id: 0, title: "Всё"), TabOption(id: 1, title: "Аниме"), TabOption(id: 2, title: "Манга")],
+                    selection: Binding(
+                        get: { TabOption(id: filter, title: ["Всё", "Аниме", "Манга"][min(max(filter, 0), 2)]) },
+                        set: { filter = $0.id }
+                    ),
+                    stretch: true
+                ) { $0.title }
 
                 ForEach(model.groups) { section in
                     LazyVStack(alignment: .leading, spacing: 8) {

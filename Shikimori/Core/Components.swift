@@ -528,6 +528,8 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
     let items: [Item]
     @Binding var selection: Item
     /// Содержимое пункта; второй параметр: выбран ли он сейчас.
+    /// Растянуть пункты на всю ширину (для двух-трёх коротких пунктов). Иначе ряд прокручивается.
+    var stretch = false
     @ViewBuilder let label: (Item, Bool) -> Label
 
     @Namespace private var pill
@@ -543,6 +545,7 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
                             withAnimation(.snappy(duration: 0.3)) { selection = item }
                         } label: {
                             label(item, selected)
+                                .frame(maxWidth: stretch ? .infinity : nil)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 10)
                                 .background {
@@ -559,6 +562,7 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
                     }
                 }
                 .padding(4)
+                .frame(minWidth: stretch ? UIScreen.main.bounds.width - 40 : nil)
             }
             .scrollBounceBehavior(.basedOnSize)
             .glassEffect(.regular, in: Capsule())
@@ -567,6 +571,33 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
                 withAnimation(.snappy) { proxy.scrollTo(new.id, anchor: .center) }
             }
         }
+    }
+}
+
+/// Простой пункт переключателя с числовым идентификатором.
+struct TabOption: Hashable, Identifiable {
+    let id: Int
+    let title: String
+}
+
+/// Стандартная подпись пункта GlassTabBar.
+struct GlassTabText: View {
+    let text: String
+    let selected: Bool
+    var body: some View {
+        Text(text)
+            .font(.subheadline.weight(selected ? .bold : .semibold))
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .lineLimit(1)
+    }
+}
+
+extension GlassTabBar where Label == GlassTabText {
+    init(items: [Item], selection: Binding<Item>, stretch: Bool = false, title: @escaping (Item) -> String) {
+        self.items = items
+        self._selection = selection
+        self.stretch = stretch
+        self.label = { GlassTabText(text: title($0), selected: $1) }
     }
 }
 

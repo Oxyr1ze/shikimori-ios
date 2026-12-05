@@ -176,10 +176,7 @@ struct CatalogView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    Picker("Тип", selection: $model.kind) {
-                        ForEach(MediaKind.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    GlassTabBar(items: MediaKind.allCases, selection: $model.kind, stretch: true) { $0.title }
 
                     if !activeChips.isEmpty { chipsRow }
 

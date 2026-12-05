@@ -48,11 +48,9 @@ struct StatsView: View {
         let hasManga = !(stats.fullStatuses?["manga"] ?? []).allSatisfy { $0.size == 0 }
         if hasAnime || hasManga {
             VStack(alignment: .leading, spacing: 16) {
-                Picker("Раздел", selection: $kind) {
-                    Text("Аниме").tag(MediaKind.anime)
-                    Text("Манга и ранобэ").tag(MediaKind.manga)
+                GlassTabBar(items: [MediaKind.anime, MediaKind.manga], selection: $kind, stretch: true) {
+                    $0 == .anime ? "Аниме" : "Манга и ранобэ"
                 }
-                .pickerStyle(.segmented)
 
                 if total == 0 {
                     Text("В этом разделе пока пусто").font(.footnote).foregroundStyle(.secondary)

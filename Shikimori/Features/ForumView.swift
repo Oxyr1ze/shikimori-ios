@@ -286,13 +286,14 @@ struct ForumView: View {
             LazyVStack(alignment: .leading, spacing: 12) {
                 sectionTabs
 
-                ForEach(model.topics) { topic in
+                ForEach(Array(model.topics.enumerated()), id: \.element.id) { index, topic in
                     NavigationLink {
                         TopicView(topic: topic)
                     } label: {
                         row(topic)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
+                    .appearTransition(index % 12)
                     .onAppear {
                         if topic.id == model.topics.last?.id { Task { await model.loadMore() } }
                     }
@@ -309,6 +310,7 @@ struct ForumView: View {
                     ErrorBanner(message: message) { Task { await model.reload() } }
                 }
             }
+            .animation(.smooth(duration: 0.35), value: "\(model.section.id)|\(model.topics.first?.id ?? 0)")
             .padding(.horizontal, 20)
             .padding(.bottom, 100)
         }
@@ -319,31 +321,16 @@ struct ForumView: View {
         .refreshable { await model.reload() }
     }
 
-    /// Разделы: лёгкие плашки со значками (без стекла на каждой, чтобы не тормозила прокрутка).
+    /// Разделы: единый стеклянный переключатель со значками.
     private var sectionTabs: some View {
-        ScrollViewReader { proxy in
-            HScroll {
-                HStack(spacing: 8) {
-                    ForEach(ForumSection.all) { s in
-                        let on = model.section == s
-                        Button {
-                            withAnimation(.snappy) { model.section = s }
-                        } label: {
-                            Label(s.title, systemImage: s.icon)
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .foregroundStyle(on ? Color.white : Color.primary)
-                                .background(on ? Theme.accent : Theme.card, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .id(s.id)
-                    }
-                }
+        GlassTabBar(items: ForumSection.all, selection: $model.section) { s, selected in
+            HStack(spacing: 6) {
+                Image(systemName: s.icon).font(.caption.weight(.bold))
+                Text(s.title)
+                    .font(.subheadline.weight(selected ? .bold : .semibold))
             }
-            .onChange(of: model.section) { _, new in
-                withAnimation { proxy.scrollTo(new.id, anchor: .center) }
-            }
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .lineLimit(1)
         }
     }
 

@@ -170,7 +170,8 @@ final class TitleModel: ObservableObject {
     }
 }
 
-enum TitleTab: CaseIterable, Hashable {
+enum TitleTab: CaseIterable, Hashable, Identifiable {
+    var id: TitleTab { self }
     case info, people, links, ratings
     var title: String {
         switch self {
@@ -645,31 +646,8 @@ struct TitleView: View {
     // MARK: Вкладки
 
     private var tabBar: some View {
-        HStack(spacing: 0) {
-            ForEach(TitleTab.allCases, id: \.self) { t in
-                Button {
-                    withAnimation(.snappy(duration: 0.3)) { tab = t }
-                } label: {
-                    Text(t.title)
-                        .font(.system(size: 14, weight: tab == t ? .heavy : .semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                        .foregroundStyle(tab == t ? Color.white : Color.secondary)
-                        .background {
-                            if tab == t {
-                                Capsule().fill(Theme.accent.opacity(0.85))
-                                    .matchedGeometryEffect(id: "titleTabPill", in: tabPill)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .background(Color.primary.opacity(0.1), in: Capsule())
-        .padding(.horizontal, 20)
-        .sensoryFeedback(.selection, trigger: tab)
+        GlassTabBar(items: TitleTab.allCases, selection: $tab, stretch: true) { $0.title }
+            .padding(.horizontal, 20)
     }
 
     @ViewBuilder
@@ -1107,11 +1085,14 @@ struct TitleView: View {
         let hasChronology = model.franchise.count > 1
         VStack(alignment: .leading, spacing: 14) {
             if hasChronology {
-                Picker("Порядок", selection: $relatedMode) {
-                    Text("Напрямую").tag(0)
-                    Text("Хронология").tag(1)
-                }
-                .pickerStyle(.segmented)
+                GlassTabBar(
+                    items: [TabOption(id: 0, title: "Напрямую"), TabOption(id: 1, title: "Хронология")],
+                    selection: Binding(
+                        get: { TabOption(id: relatedMode, title: relatedMode == 0 ? "Напрямую" : "Хронология") },
+                        set: { relatedMode = $0.id }
+                    ),
+                    stretch: true
+                ) { $0.title }
                 .onChange(of: relatedMode) { _, _ in allRelated = false }
             }
             if relatedMode == 1 && hasChronology {

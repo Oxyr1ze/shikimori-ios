@@ -53,13 +53,15 @@ struct FilterChoicePage: View {
         ScrollView {
             VStack(spacing: 16) {
                 if groups.count > 1 {
-                    Picker("", selection: $tab) {
-                        ForEach(Array(groups.enumerated()), id: \.offset) { i, g in
-                            let n = chosen(g)
-                            Text(verbatim: n > 0 ? "\(g.title) \(n)" : g.title).tag(i)
-                        }
+                    let options = Array(groups.enumerated()).map { i, g -> TabOption in
+                        let n = chosen(g)
+                        return TabOption(id: i, title: n > 0 ? "\(g.title) \(n)" : g.title)
                     }
-                    .pickerStyle(.segmented)
+                    GlassTabBar(
+                        items: options,
+                        selection: Binding(get: { options[min(max(tab, 0), options.count - 1)] }, set: { tab = $0.id }),
+                        stretch: true
+                    ) { $0.title }
                 }
 
                 if current.items.isEmpty {

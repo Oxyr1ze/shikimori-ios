@@ -57,7 +57,8 @@ final class UserModel: ObservableObject {
     }
 }
 
-enum ProfileTab: String, CaseIterable {
+enum ProfileTab: String, CaseIterable, Identifiable {
+    var id: String { rawValue }
     case overview, stats, favourites, friends
     var title: String {
         switch self {
@@ -108,32 +109,7 @@ struct UserContent: View {
     // MARK: Вкладки
 
     private var tabBar: some View {
-        HStack(spacing: 0) {
-            ForEach(ProfileTab.allCases, id: \.self) { t in
-                Button {
-                    withAnimation(.snappy(duration: 0.3)) { tab = t }
-                } label: {
-                    Text(t.title)
-                        .font(.system(size: 13, weight: tab == t ? .heavy : .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                        .foregroundStyle(tab == t ? Color.white : Color.secondary)
-                        .background {
-                            if tab == t {
-                                Capsule().fill(Theme.accent.opacity(0.85))
-                                    .matchedGeometryEffect(id: "profileTabPill", in: tabPill)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .background(Color.primary.opacity(0.1), in: Capsule())
-        .sensoryFeedback(.selection, trigger: tab)
+        GlassTabBar(items: ProfileTab.allCases, selection: $tab, stretch: true) { $0.title }
     }
 
     @ViewBuilder

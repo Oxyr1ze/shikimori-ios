@@ -262,10 +262,10 @@ struct CharacterView: View {
 
                     if let seyu = d.seyu, !seyu.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Сэйю").font(.title3.weight(.bold))
+                            SectionLink(title: "Сэйю (\(seyu.count))") { CastListScreen(title: "Сэйю", people: seyu) }
                             HScroll {
                                 HStack(alignment: .top, spacing: 14) {
-                                    ForEach(seyu, id: \.id) { p in
+                                    ForEach(seyu.prefix(10), id: \.id) { p in
                                         NavigationLink { PersonView(id: p.id) } label: { CastAvatar(person: p) }
                                             .buttonStyle(.pressable)
                                             .ribbonScrollEffect()
@@ -354,8 +354,9 @@ struct WorkItem: Identifiable {
     var id: String { "\(kind.rawValue)-\(media.id)" }
 }
 
-enum WorkFilter: Hashable {
+enum WorkFilter: Hashable, Identifiable {
     case all, anime, manga, ranobe
+    var id: WorkFilter { self }
     var title: String {
         switch self {
         case .all: return "Все"
@@ -489,12 +490,43 @@ struct RoleGroupCard: View {
 
 struct SortPicker: View {
     @Binding var byDate: Bool
+
+    private enum Mode: String, CaseIterable, Identifiable {
+        case rating, date
+        var id: String { rawValue }
+        var title: String { self == .rating ? "По рейтингу" : "По дате выхода" }
+    }
+
     var body: some View {
-        Picker("Сортировка", selection: $byDate) {
-            Text("По рейтингу").tag(false)
-            Text("По дате выхода").tag(true)
+        GlassTabBar(
+            items: Mode.allCases,
+            selection: Binding(get: { byDate ? .date : .rating }, set: { byDate = ($0 == .date) }),
+            stretch: true
+        ) { $0.title }
+    }
+}
+
+/// Экран со списком людей или персонажей сеткой.
+struct CastListScreen: View {
+    let title: String
+    let people: [CastPerson]
+    private let cols = [GridItem(.adaptive(minimum: 96), spacing: 12, alignment: .top)]
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: cols, alignment: .center, spacing: 18) {
+                ForEach(Array(people.enumerated()), id: \.element.id) { index, p in
+                    NavigationLink { PersonView(id: p.id) } label: { CastAvatar(person: p) }
+                        .buttonStyle(.pressable)
+                        .appearTransition(index % 12)
+                }
+            }
+            .padding(20)
+            .padding(.bottom, 100)
         }
-        .pickerStyle(.segmented)
+        .background(AppBackground())
+        .navigationTitle("\(title) (\(people.count))")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -536,29 +568,19 @@ struct PersonWorksScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 SortPicker(byDate: $byDate)
                 if options.count > 2 {
-                    HScroll {
-                        HStack(spacing: 8) {
-                            ForEach(options, id: \.self) { f in
-                                Button { withAnimation { filter = f } } label: {
-                                    Text("\(f.title) \(count(items, f))")
-                                        .font(.subheadline.weight(.semibold))
-                                        .padding(.horizontal, 14).padding(.vertical, 8)
-                                        .foregroundStyle(filter == f ? Color.white : Color.primary)
-                                        .background(filter == f ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color(UIColor.tertiarySystemFill)), in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
+                    GlassTabBar(items: options, selection: $filter) { "\($0.title) \(count(items, $0))" }
                 }
+                let shown = visible(items)
                 LazyVGrid(columns: cols, alignment: .leading, spacing: 16) {
-                    ForEach(visible(items)) { w in
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, w in
                         NavigationLink { TitleView(ref: MediaRef(id: w.media.id, kind: w.kind)) } label: {
                             WorkCard(item: w)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
+                        .appearTransition(index % 12)
                     }
                 }
+                .animation(.smooth(duration: 0.35), value: "\(filter)|\(byDate)|\(shown.count)")
             }
             .padding(20)
             .padding(.bottom, 100)
@@ -575,15 +597,23 @@ struct PersonRolesScreen: View {
     @ObservedObject var model: PersonModel
     @State private var byDate = false
 
+    private struct Row: Identifiable {
+        let id: String
+        let index: Int
+        let group: PersonRoleGroup
+    }
+
     var body: some View {
         let groups = model.detail?.sortedRoleGroups(byDate: byDate) ?? []
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 SortPicker(byDate: $byDate)
-                ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
-                    RoleGroupCard(group: g)
+                ForEach(Array(groups.enumerated()).map { Row(id: "\(byDate)-\($0.offset)", index: $0.offset, group: $0.element) }) { row in
+                    RoleGroupCard(group: row.group)
+                        .appearTransition(row.index % 12)
                 }
             }
+            .animation(.smooth(duration: 0.35), value: byDate)
             .padding(20)
             .padding(.bottom, 100)
         }

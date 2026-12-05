@@ -8,17 +8,17 @@ struct HomeView: View {
     @State private var mailURL: IdentifiedURL?
 
     private var kind: MediaKind { MediaKind(rawValue: kindRaw) ?? .anime }
+    private var kindBinding: Binding<MediaKind> {
+        Binding(get: { kind }, set: { kindRaw = $0.rawValue })
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 // Ленивая колонка: блоки начинают загружаться только когда экран доходит до них
                 LazyVStack(alignment: .leading, spacing: 28) {
-                    Picker("Раздел", selection: $kindRaw) {
-                        ForEach(MediaKind.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 20)
+                    GlassTabBar(items: MediaKind.allCases, selection: kindBinding, stretch: true) { $0.title }
+                        .padding(.horizontal, 20)
 
                     HomeShortcuts(kind: kind, randomRef: $randomRef)
 

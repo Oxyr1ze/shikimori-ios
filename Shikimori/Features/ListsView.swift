@@ -349,10 +349,7 @@ struct ListsView: View {
 
     private var header: some View {
         VStack(spacing: 12) {
-            Picker("Раздел", selection: $model.kind) {
-                ForEach(MediaKind.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            GlassTabBar(items: MediaKind.allCases, selection: $model.kind, stretch: true) { $0.title }
 
             statusTabs
 
