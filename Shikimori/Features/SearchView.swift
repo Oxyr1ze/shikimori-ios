@@ -59,6 +59,7 @@ struct SearchView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.bottom, 100)
+                    .animation(.smooth(duration: 0.35), value: "\(mode.rawValue)|\(results.first?.id ?? 0)|\(persons.first?.id ?? 0)|\(count)|\(query.count < 2)")
                 }
                 .scrollDismissesKeyboard(.immediately)
             }
@@ -91,21 +92,23 @@ struct SearchView: View {
                 .foregroundStyle(.secondary)
         }
         if let kind = mode.mediaKind {
-            ForEach(results) { item in
+            ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
                 NavigationLink(value: MediaRef(id: item.id, kind: kind)) {
                     row(item, kind: kind)
                 }
                 .buttonStyle(.plain)
+                .appearTransition(index)
                 .simultaneousGesture(TapGesture().onEnded { saveRecent(query) })
             }
         } else {
-            ForEach(persons, id: \.id) { p in
+            ForEach(Array(persons.enumerated()), id: \.element.id) { index, p in
                 NavigationLink {
                     if mode == .characters { CharacterView(id: p.id) } else { PersonView(id: p.id) }
                 } label: {
                     personRow(p)
                 }
                 .buttonStyle(.plain)
+                .appearTransition(index)
                 .simultaneousGesture(TapGesture().onEnded { saveRecent(query) })
             }
         }

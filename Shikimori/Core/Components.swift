@@ -523,3 +523,16 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
         }
     }
 }
+
+
+extension View {
+    /// Единое появление карточек: мягко проявляются и «вырастают» с небольшой задержкой по очереди (первые десять).
+    /// Работает вместе с `.animation(.smooth, value: ...)` на контейнере.
+    func appearTransition(_ index: Int) -> some View {
+        transition(.asymmetric(
+            insertion: .opacity.combined(with: .scale(scale: 0.94))
+                .animation(.smooth(duration: 0.35).delay(Double(min(index, 9)) * 0.035)),
+            removal: .opacity.animation(.easeOut(duration: 0.15))
+        ))
+    }
+}

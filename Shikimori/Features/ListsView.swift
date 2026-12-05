@@ -277,10 +277,11 @@ struct ListsView: View {
                 LazyVStack(spacing: 12) {
                     header
                     LazyVGrid(columns: columns, spacing: 16) {
-                        ForEach(shown) { entry in
-                            if let media = entry.media { tile(entry, media) }
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
+                            if let media = entry.media { tile(entry, media).appearTransition(index) }
                         }
                     }
+                    .animation(.smooth(duration: 0.35), value: listAnimationKey)
                     if showFooter { footer }
                 }
                 .padding(.horizontal, 20)
@@ -293,9 +294,10 @@ struct ListsView: View {
                     .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 6, trailing: 20))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                ForEach(shown) { entry in
+                ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
                     if let media = entry.media {
                         row(entry, media)
+                            .appearTransition(index)
                             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -328,10 +330,16 @@ struct ListsView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .contentMargins(.bottom, 100, for: .scrollContent)
+            .animation(.smooth(duration: 0.35), value: listAnimationKey)
         }
     }
 
     // MARK: Шапка: раздел, статусы, сортировка, фильтры
+
+    /// Меняется при смене раздела, статуса, сортировки и числа записей: тогда список плавно перестраивается.
+    private var listAnimationKey: String {
+        "\(model.kind.rawValue)|\(model.status.rawValue)|\(sortRaw)|\(descending)|\(shown.count)"
+    }
 
     private var header: some View {
         VStack(spacing: 12) {

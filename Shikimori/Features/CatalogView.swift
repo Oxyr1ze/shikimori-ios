@@ -183,14 +183,16 @@ struct CatalogView: View {
                     if !activeChips.isEmpty { chipsRow }
 
                     LazyVGrid(columns: columns, spacing: 14) {
-                        ForEach(model.items) { item in
+                        ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                             NavigationLink(value: MediaRef(id: item.id, kind: model.kind)) {
                                 TitleCard(media: item, kind: model.kind)
                             }
                             .buttonStyle(.plain)
+                            .appearTransition(index % 12)
                             .onAppear { Task { await model.loadMore(after: item) } }
                         }
                     }
+                    .animation(.smooth(duration: 0.35), value: "\(model.kind.rawValue)|\(model.items.first?.id ?? 0)|\(model.items.count)")
 
                     if model.loading { ProgressView().padding() }
                     if let message = model.error {
