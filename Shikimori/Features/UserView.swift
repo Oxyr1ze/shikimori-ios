@@ -73,6 +73,7 @@ enum ProfileTab: String, CaseIterable {
 struct UserContent: View {
     @ObservedObject var model: UserModel
     @State private var tab: ProfileTab = .overview
+    @Namespace private var tabPill
 
     private func yearsWord(_ n: Int) -> String {
         let m10 = n % 10, m100 = n % 100
@@ -110,7 +111,7 @@ struct UserContent: View {
         HStack(spacing: 0) {
             ForEach(ProfileTab.allCases, id: \.self) { t in
                 Button {
-                    withAnimation(.easeInOut(duration: 0.15)) { tab = t }
+                    withAnimation(.snappy(duration: 0.3)) { tab = t }
                 } label: {
                     Text(t.title)
                         .font(.system(size: 13, weight: tab == t ? .heavy : .semibold))
@@ -119,7 +120,12 @@ struct UserContent: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 38)
                         .foregroundStyle(tab == t ? Color.white : Color.secondary)
-                        .background { if tab == t { Capsule().fill(Theme.accent.opacity(0.85)) } }
+                        .background {
+                            if tab == t {
+                                Capsule().fill(Theme.accent.opacity(0.85))
+                                    .matchedGeometryEffect(id: "profileTabPill", in: tabPill)
+                            }
+                        }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -127,6 +133,7 @@ struct UserContent: View {
         }
         .padding(3)
         .background(Color.primary.opacity(0.1), in: Capsule())
+        .sensoryFeedback(.selection, trigger: tab)
     }
 
     @ViewBuilder

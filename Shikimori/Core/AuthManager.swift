@@ -78,6 +78,12 @@ final class AuthManager: ObservableObject {
     func restore() async {
         defer { isReady = true }
         guard !accessToken.isEmpty || !refreshToken.isEmpty else { return }
+        // Не заставляем ждать сеть: если профиль уже сохранён на телефоне, открываем приложение сразу,
+        // а вход проверяем в фоне (на плохой связи это занимало секунды чёрного экрана).
+        if user == nil, let cached = DiskCache.load(ShikiUser.self, key: "me") {
+            user = cached
+            isReady = true
+        }
         do {
             let me: ShikiUser = try await get("/api/users/whoami")
             user = me
@@ -86,7 +92,7 @@ final class AuthManager: ObservableObject {
             user = nil
         } catch {
             // Нет интернета или сервер недоступен: входить заново не нужно, работаем с сохранёнными данными.
-            user = DiskCache.load(ShikiUser.self, key: "me")
+            if user == nil { user = DiskCache.load(ShikiUser.self, key: "me") }
         }
     }
 

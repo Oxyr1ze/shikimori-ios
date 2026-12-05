@@ -195,7 +195,7 @@ struct RemoteImage: View {
             } else if failed, let placeholder {
                 ImagePlaceholder(symbol: placeholder)
             } else {
-                Color.clear
+                ShimmerView()
             }
         }
         .task(id: urls) {
@@ -585,5 +585,31 @@ struct GrowBar<Content: View>: View {
     var body: some View {
         content(grown ? 1 : 0)
             .onAppear { withAnimation(.smooth(duration: 0.7).delay(0.05)) { grown = true } }
+    }
+}
+
+
+/// Загрузка картинки: по тёмной подложке плавно пробегает мягкий блик (как «скелетон» в системных приложениях).
+struct ShimmerView: View {
+    @State private var t: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            LinearGradient(
+                colors: [.clear, Color.primary.opacity(0.11), .clear],
+                startPoint: .leading, endPoint: .trailing
+            )
+            .frame(width: w * 0.8)
+            .rotationEffect(.degrees(12))
+            .offset(x: -w * 0.8 + w * 1.8 * t)
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { t = 1 }
+        }
     }
 }
