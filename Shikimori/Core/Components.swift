@@ -443,6 +443,7 @@ func shortCount(_ n: Int) -> String {
 struct SegmentedBar: View {
     let segments: [(color: Color, count: Int)]
     var height: CGFloat = 10
+    @State private var grown = false
 
     var body: some View {
         GeometryReader { geo in
@@ -460,8 +461,10 @@ struct SegmentedBar: View {
             }
             .frame(width: geo.size.width, alignment: .leading)
             .clipShape(Capsule())
+            .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * (grown ? 1 : 0)) }
         }
         .frame(height: height)
+        .onAppear { withAnimation(.smooth(duration: 0.8).delay(0.1)) { grown = true } }
     }
 }
 
@@ -570,5 +573,17 @@ extension View {
                 .opacity(phase.isIdentity ? 1 : 0.55)
                 .scaleEffect(phase.isIdentity ? 1 : 0.93)
         }
+    }
+}
+
+
+/// Полоска, которая «вырастает» слева направо при первом появлении. Внутрь передаётся доля 0...1.
+struct GrowBar<Content: View>: View {
+    @ViewBuilder let content: (CGFloat) -> Content
+    @State private var grown = false
+
+    var body: some View {
+        content(grown ? 1 : 0)
+            .onAppear { withAnimation(.smooth(duration: 0.7).delay(0.05)) { grown = true } }
     }
 }

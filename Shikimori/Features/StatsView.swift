@@ -166,10 +166,12 @@ struct StatsView: View {
                 let v = byScore[n] ?? 0
                 HStack(spacing: 8) {
                     Text("\(n)").font(.caption.weight(.semibold)).frame(width: 18, alignment: .trailing)
-                    GeometryReader { geo in
-                        Capsule()
-                            .fill(Theme.accentGradient)
-                            .frame(width: v == 0 ? 0 : max(4, geo.size.width * CGFloat(v) / CGFloat(maxValue)))
+                    GrowBar { progress in
+                        GeometryReader { geo in
+                            Capsule()
+                                .fill(Theme.accentGradient)
+                                .frame(width: v == 0 ? 0 : max(4, geo.size.width * CGFloat(v) / CGFloat(maxValue)) * progress)
+                        }
                     }
                     .frame(height: 8)
                     Text("\(v)").font(.caption).foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)

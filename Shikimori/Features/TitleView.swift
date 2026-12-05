@@ -194,6 +194,7 @@ struct TitleView: View {
     let ref: MediaRef
     @StateObject private var model = TitleModel()
     @State private var tab: TitleTab = .info
+    @Namespace private var tabPill
     @State private var descOpen = false
     @State private var allRelated = false
     @State private var relatedMode = 0
@@ -296,6 +297,7 @@ struct TitleView: View {
             .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 100)
+            .animation(.smooth(duration: 0.3), value: tab)
     }
     }
 
@@ -518,6 +520,8 @@ struct TitleView: View {
                             Text("Мой прогресс").font(.caption).foregroundStyle(.secondary)
                             HStack(alignment: .firstTextBaseline, spacing: 5) {
                                 Text("\(done)").font(.system(size: 24, weight: .heavy))
+                                    .contentTransition(.numericText())
+                                    .animation(.smooth, value: done)
                                 if total > 0 {
                                     Text("из \(total)").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                                 }
@@ -526,6 +530,7 @@ struct TitleView: View {
                                 ProgressView(value: Double(min(done, total)), total: Double(total))
                                     .tint(Theme.accent)
                                     .frame(maxWidth: 150)
+                                    .animation(.smooth(duration: 0.5), value: done)
                             }
                         }
                         Spacer()
@@ -544,6 +549,8 @@ struct TitleView: View {
                                 Image(systemName: "star.fill").foregroundStyle(.yellow)
                                 Text((rate.score ?? 0) > 0 ? "\(rate.score ?? 0) / 10" : "Не оценено")
                                     .font(.subheadline.weight(.bold))
+                                    .contentTransition(.numericText())
+                                    .animation(.smooth, value: rate.score)
                             }
                         }
                         .buttonStyle(.glass)
@@ -555,6 +562,8 @@ struct TitleView: View {
                         Text("\(rate.rewatches ?? 0)")
                             .font(.headline.weight(.heavy))
                             .frame(minWidth: 64)
+                            .contentTransition(.numericText())
+                            .animation(.smooth, value: rate.rewatches)
                         stepButton("plus", label: "Больше") { await model.changeRewatches(by: 1) }
                     }
                     Button {
@@ -625,14 +634,19 @@ struct TitleView: View {
         HStack(spacing: 0) {
             ForEach(TitleTab.allCases, id: \.self) { t in
                 Button {
-                    withAnimation(.easeInOut(duration: 0.15)) { tab = t }
+                    withAnimation(.snappy(duration: 0.3)) { tab = t }
                 } label: {
                     Text(t.title)
                         .font(.system(size: 14, weight: tab == t ? .heavy : .semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 38)
                         .foregroundStyle(tab == t ? Color.white : Color.secondary)
-                        .background { if tab == t { Capsule().fill(Theme.accent.opacity(0.85)) } }
+                        .background {
+                            if tab == t {
+                                Capsule().fill(Theme.accent.opacity(0.85))
+                                    .matchedGeometryEffect(id: "titleTabPill", in: tabPill)
+                            }
+                        }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -641,6 +655,7 @@ struct TitleView: View {
         .padding(3)
         .background(Color.primary.opacity(0.1), in: Capsule())
         .padding(.horizontal, 20)
+        .sensoryFeedback(.selection, trigger: tab)
     }
 
     @ViewBuilder

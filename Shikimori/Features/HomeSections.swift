@@ -219,7 +219,7 @@ struct PagedRibbon: View {
 
             HScroll {
                 HStack(alignment: .top, spacing: 12) {
-                    ForEach(model.items) { item in
+                    ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                         NavigationLink {
                             TitleView(ref: MediaRef(id: item.id, kind: model.kind))
                         } label: {
@@ -227,6 +227,7 @@ struct PagedRibbon: View {
                         }
                         .buttonStyle(.pressable)
                         .ribbonScrollEffect()
+                        .appearTransition(index)
                     }
                     if model.loading && model.items.isEmpty || (model.items.isEmpty && model.error == nil) {
                         ForEach(0..<3, id: \.self) { _ in
@@ -237,6 +238,7 @@ struct PagedRibbon: View {
                     }
                 }
                 .padding(.horizontal, 20)
+                .animation(.smooth(duration: 0.4), value: model.items.count)
                 // фиксированная высота: карточка с названием не обрезается, даже если лента сначала показала заглушки
                 .frame(height: 252, alignment: .top)
             }
@@ -257,16 +259,18 @@ struct MediaGrid: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(source.items) { item in
+                ForEach(Array(source.items.enumerated()), id: \.element.id) { index, item in
                     NavigationLink {
                         TitleView(ref: MediaRef(id: item.id, kind: source.kind))
                     } label: {
                         TitleCard(media: item, kind: source.kind)
                     }
                     .buttonStyle(.pressable)
+                    .appearTransition(index % 12)
                     .onAppear { Task { await source.loadMore(after: item) } }
                 }
             }
+            .animation(.smooth(duration: 0.35), value: source.items.count)
             .padding(.horizontal, 20)
             if source.loading { ProgressView().padding() }
             if let message = source.error {
