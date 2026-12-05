@@ -239,6 +239,14 @@ enum AppAudit {
                         query: [URLQueryItem(name: "search", value: "Luffy")]) { v in (v.isEmpty ? 1 : 0, "найдено \(v.count)") }
         _ = await check("Поиск людей (Miyazaki)", "/api/people/search", [CastPerson].self,
                         query: [URLQueryItem(name: "search", value: "Miyazaki")]) { v in (v.isEmpty ? 1 : 0, "найдено \(v.count)") }
+        if let people = try? await api.searchPeople("Miyazaki"), !people.isEmpty {
+            let withCaption = people.filter { ($0.caption ?? "").isEmpty == false }.count
+            add(withCaption == people.count ? 0 : (withCaption == 0 ? 2 : 1), "Подписи людей в поиске", "с подписью \(withCaption) из \(people.count), например «\(people.first?.caption ?? "нет")»")
+        }
+        if let chars = try? await api.searchCharacters("Ken"), !chars.isEmpty {
+            let withCaption = chars.filter { ($0.caption ?? "").isEmpty == false }.count
+            add(withCaption == chars.count ? 0 : 1, "Подписи персонажей в поиске", "с подписью \(withCaption) из \(chars.count), например «\(chars.first?.caption ?? "нет")»")
+        }
 
         let head = "Версия \(version)\nВсего проверок: \(count.ok + count.warn + count.fail). ✅ \(count.ok), ⚠️ \(count.warn), ❌ \(count.fail). Заняло \(Int(Date().timeIntervalSince(started))) с."
         return head + "\n" + lines.joined(separator: "\n")

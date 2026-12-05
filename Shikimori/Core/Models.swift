@@ -152,6 +152,8 @@ struct CastPerson: Codable, Hashable {
     var fbKind: String? = nil
     /// true, если картинка взята из GraphQL (та же, что на сайте): тогда запасные картинки не нужны.
     var gqlFixed: Bool? = nil
+    /// Подпись как на сайте в поиске: «Сэйю», «Персонаж аниме» (заполняется только в поиске).
+    var caption: String? = nil
 
     enum CodingKeys: String, CodingKey { case id, name, russian, image, gqlFixed }
 

@@ -349,18 +349,62 @@ final class AuthManager: ObservableObject {
         }
     }
 
-    /// Поиск персонажей (на сайте тот же запрос), картинки как на сайте.
+    /// Поиск персонажей (на сайте тот же запрос), картинки и подписи как на сайте.
     func searchCharacters(_ text: String) async throws -> [CastPerson] {
         var list: [CastPerson] = try await get("/api/characters/search", query: [URLQueryItem(name: "search", value: text)])
         for i in list.indices { list[i].fbKind = "characters" }
-        return await withPosters(list, field: "characters")
+        async let captions = searchCaptions(ids: list.map(\.id), field: "characters")
+        var out = await withPosters(list, field: "characters")
+        let caps = await captions
+        for i in out.indices { out[i].caption = caps[out[i].id] ?? "Персонаж" }
+        return out
     }
 
     /// Поиск людей: сэйю, режиссёры, авторы манги.
     func searchPeople(_ text: String) async throws -> [CastPerson] {
         var list: [CastPerson] = try await get("/api/people/search", query: [URLQueryItem(name: "search", value: text)])
         for i in list.indices { list[i].fbKind = "people" }
-        return await withPosters(list, field: "people")
+        async let captions = searchCaptions(ids: list.map(\.id), field: "people")
+        var out = await withPosters(list, field: "people")
+        let caps = await captions
+        for i in out.indices { out[i].caption = caps[out[i].id] }
+        return out
+    }
+
+    /// Подписи, как в поиске на сайте. Если сайт не ответил, подписи просто не показываются.
+    private func searchCaptions(ids: [Int], field: String) async -> [Int: String] {
+        guard !ids.isEmpty else { return [:] }
+        let isPeople = field == "people"
+        let flags = isPeople ? "isSeyu isProducer isMangaka" : "isAnime isManga isRanobe"
+        let list = ids.map(String.init).joined(separator: ",")
+        let query = "{ \(field)(ids: \"\(list)\", limit: \(max(ids.count, 1))) { id \(flags) } }"
+        guard let data = try? await send("POST", "/api/graphql", json: ["query": query]),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let dataObj = root["data"] as? [String: Any],
+              let rows = dataObj[field] as? [[String: Any]] else { return [:] }
+        var out: [Int: String] = [:]
+        for row in rows {
+            guard let id = (row["id"] as? Int) ?? Int((row["id"] as? String) ?? "") else { continue }
+            func on(_ k: String) -> Bool { (row[k] as? Bool) == true }
+            if isPeople {
+                var roles: [String] = []
+                if on("isSeyu") { roles.append("Сэйю") }
+                if on("isProducer") { roles.append("Режиссёр аниме") }
+                if on("isMangaka") { roles.append("Автор манги") }
+                out[id] = roles.isEmpty ? "Участник аниме проектов" : roles.joined(separator: ", ")
+            } else {
+                var kinds: [String] = []
+                if on("isAnime") { kinds.append("аниме") }
+                if on("isManga") { kinds.append("манги") }
+                if on("isRanobe") { kinds.append("ранобэ") }
+                switch kinds.count {
+                case 0: out[id] = "Персонаж"
+                case 1: out[id] = "Персонаж \(kinds[0])"
+                default: out[id] = "Персонаж " + kinds.dropLast().joined(separator: ", ") + " и " + kinds.last!
+                }
+            }
+        }
+        return out
     }
 
     func person(id: Int) async throws -> PersonDetail {

@@ -218,6 +218,14 @@ struct SearchView: View {
                 if let n = p.name, !n.isEmpty, n != p.title {
                     Text(n).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                if let c = p.caption, !c.isEmpty {
+                    Text(c)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .padding(.top, 2)
+                }
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
