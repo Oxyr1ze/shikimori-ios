@@ -74,7 +74,11 @@ struct SearchView: View {
 
     /// Всегда на виду над результатами (не прячется вместе с клавиатурой).
     private var modePicker: some View {
-        GlassTabBar(items: SearchMode.allCases, selection: $mode) { $0.title }
+        GlassTabBar(items: SearchMode.allCases, selection: $mode) { m, selected in
+            Text(m.title)
+                .font(.subheadline.weight(selected ? .bold : .semibold))
+                .foregroundStyle(selected ? Color.primary : Color.secondary)
+        }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
     }

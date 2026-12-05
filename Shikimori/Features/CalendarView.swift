@@ -260,14 +260,13 @@ struct CalendarView: View {
                     .padding(.top, 30)
                 } else {
                     LazyVGrid(columns: cols, spacing: 18) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        ForEach(items) { item in
                             NavigationLink {
                                 TitleView(ref: MediaRef(id: item.anime.id, kind: .anime))
                             } label: {
                                 cell(item)
                             }
-                            .buttonStyle(.pressable)
-                            .appearTransition(index % 12)
+                            .buttonStyle(.plain)
                         }
                     }
                 }

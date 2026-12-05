@@ -121,12 +121,11 @@ struct SimilarScreen: View {
         let cols = [GridItem(.adaptive(minimum: (CardSize(rawValue: cardSizeRaw) ?? .medium).minWidth), spacing: 12)]
         ScrollView {
             LazyVGrid(columns: cols, alignment: .leading, spacing: 16) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                ForEach(items) { item in
                     NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
                         TitleCard(media: item, kind: kind)
                     }
                     .buttonStyle(.pressable)
-                    .appearTransition(index % 12)
                 }
             }
             .padding(20)

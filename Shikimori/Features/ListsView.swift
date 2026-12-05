@@ -443,10 +443,24 @@ struct ListsView: View {
     // MARK: Вкладки статусов (названия как на сайте, у манги свои)
 
     private var statusTabs: some View {
-        GlassTabBar(items: RateStatus.listOrder, selection: $model.status) { s in
-            let name = s.title(for: model.kind)
-            if let n = model.count(s) { return "\(name) \(n)" }
-            return name
+        GlassTabBar(items: RateStatus.listOrder, selection: $model.status) { s, selected in
+            HStack(spacing: 6) {
+                Image(systemName: rateGlyph(s.rawValue))
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(listStatusColor(s.rawValue))
+                Text(s.title(for: model.kind))
+                    .font(.subheadline.weight(selected ? .bold : .semibold))
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                if let n = model.count(s) {
+                    Text("\(n)")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .contentTransition(.numericText())
+                        .animation(.smooth, value: n)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Color.secondary.opacity(selected ? 0.3 : 0.2), in: Capsule())
+                }
+            }
         }
     }
 

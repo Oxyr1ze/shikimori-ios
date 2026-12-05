@@ -124,23 +124,21 @@ private struct FavouritePage: View {
             switch group {
             case .media(_, let items, let kind):
                 LazyVGrid(columns: mediaColumns, spacing: 14) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    ForEach(items) { item in
                         NavigationLink { TitleView(ref: MediaRef(id: item.id, kind: kind)) } label: {
                             TitleCard(media: item, kind: kind)
                         }
-                        .buttonStyle(.pressable)
-                        .appearTransition(index % 12)
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(20)
             case .people(_, let items, let isCharacter):
                 LazyVGrid(columns: peopleColumns, spacing: 16) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, p in
+                    ForEach(items, id: \.id) { p in
                         NavigationLink { FavouritesSection.personDestination(p, isCharacter) } label: {
                             CastAvatar(person: p, size: 88)
                         }
-                        .buttonStyle(.pressable)
-                        .appearTransition(index % 12)
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(20)
@@ -264,7 +262,7 @@ private struct FriendsPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { index, f in
+                ForEach(shown, id: \.id) { f in
                     NavigationLink { UserView(user: f) } label: {
                         HStack(spacing: 14) {
                             avatar(f, 48)
@@ -276,7 +274,6 @@ private struct FriendsPage: View {
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .appearTransition(index % 12)
                 }
                 if shown.isEmpty {
                     ContentUnavailableView("Никого не найдено", systemImage: "magnifyingglass").padding(.top, 30)
