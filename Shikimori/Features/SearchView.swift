@@ -266,10 +266,35 @@ struct SearchView: View {
                 results = try await AuthManager.shared.media(kind: mode.mediaKind ?? .anime, order: "popularity", search: q, limit: 20)
             }
             searched = true
+            if mode == .people {
+                loading = false
+                await fillCaptions()
+            }
         } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription
         }
         loading = false
+    }
+
+    /// Подписи людей подгружаются по четыре за раз (сайт ограничивает частоту запросов).
+    private func fillCaptions() async {
+        let ids = persons.filter { $0.caption == nil }.map(\.id)
+        var start = 0
+        while start < ids.count {
+            if Task.isCancelled { return }
+            let part = Array(ids[start..<min(start + 4, ids.count)])
+            start += 4
+            await withTaskGroup(of: (Int, String?).self) { group in
+                for id in part {
+                    group.addTask { (id, await AuthManager.shared.personCaption(id: id)) }
+                }
+                for await (id, caption) in group {
+                    if let caption, let i = persons.firstIndex(where: { $0.id == id }) {
+                        persons[i].caption = caption
+                    }
+                }
+            }
+        }
     }
 }

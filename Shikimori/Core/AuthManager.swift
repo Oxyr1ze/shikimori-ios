@@ -364,11 +364,22 @@ final class AuthManager: ObservableObject {
     func searchPeople(_ text: String) async throws -> [CastPerson] {
         var list: [CastPerson] = try await get("/api/people/search", query: [URLQueryItem(name: "search", value: text)])
         for i in list.indices { list[i].fbKind = "people" }
-        async let captions = searchCaptions(ids: list.map(\.id), field: "people")
-        var out = await withPosters(list, field: "people")
-        let caps = await captions
-        for i in out.indices { out[i].caption = caps[out[i].id] }
-        return out
+        return await withPosters(list, field: "people")
+    }
+
+    private var personCaptionCache: [Int: String] = [:]
+
+    /// Подпись человека, как в поиске на сайте. GraphQL знает не всех людей, поэтому берём страницу человека.
+    func personCaption(id: Int) async -> String? {
+        if let c = personCaptionCache[id] { return c }
+        guard let d: PersonDetail = try? await get("/api/people/\(id)") else { return nil }
+        var roles: [String] = []
+        if d.seyu?.value == true { roles.append("Сэйю") }
+        if d.producer?.value == true { roles.append("Режиссёр аниме") }
+        if d.mangaka?.value == true { roles.append("Автор манги") }
+        let text = roles.isEmpty ? "Участник аниме проектов" : roles.joined(separator: ", ")
+        personCaptionCache[id] = text
+        return text
     }
 
     /// Подписи, как в поиске на сайте. Если сайт не ответил, подписи просто не показываются.

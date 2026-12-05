@@ -240,8 +240,13 @@ enum AppAudit {
         _ = await check("Поиск людей (Miyazaki)", "/api/people/search", [CastPerson].self,
                         query: [URLQueryItem(name: "search", value: "Miyazaki")]) { v in (v.isEmpty ? 1 : 0, "найдено \(v.count)") }
         if let people = try? await api.searchPeople("Miyazaki"), !people.isEmpty {
-            let withCaption = people.filter { ($0.caption ?? "").isEmpty == false }.count
-            add(withCaption == people.count ? 0 : (withCaption == 0 ? 2 : 1), "Подписи людей в поиске", "с подписью \(withCaption) из \(people.count), например «\(people.first?.caption ?? "нет")»")
+            let t = Date()
+            var got = 0
+            var sample = "нет"
+            for p in people.prefix(4) {
+                if let c = await api.personCaption(id: p.id) { got += 1; sample = c }
+            }
+            add(got == min(4, people.count) ? 0 : (got == 0 ? 2 : 1), "Подписи людей в поиске", "\(ms(t)) мс, получено \(got) из \(min(4, people.count)), например «\(sample)»")
         }
         if let chars = try? await api.searchCharacters("Ken"), !chars.isEmpty {
             let withCaption = chars.filter { ($0.caption ?? "").isEmpty == false }.count
