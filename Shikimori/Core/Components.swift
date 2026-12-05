@@ -476,3 +476,51 @@ struct HScroll<Content: View>: View {
             .clipped()
     }
 }
+
+/// Переключатель разделов в стиле iOS 26: стеклянная капсула, внутри двигается тёмная «таблетка» выбранного пункта.
+/// Если пункты не помещаются, ряд прокручивается, выбранный пункт сам становится на видное место.
+struct GlassTabBar<Item: Hashable & Identifiable>: View {
+    let items: [Item]
+    @Binding var selection: Item
+    let title: (Item) -> String
+
+    @Namespace private var pill
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(items) { item in
+                        let selected = item == selection
+                        Button {
+                            withAnimation(.snappy(duration: 0.3)) { selection = item }
+                        } label: {
+                            Text(title(item))
+                                .font(.subheadline.weight(selected ? .bold : .semibold))
+                                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                                .background {
+                                    if selected {
+                                        Capsule()
+                                            .fill(scheme == .dark ? Color.black.opacity(0.35) : Color.black.opacity(0.08))
+                                            .matchedGeometryEffect(id: "pill", in: pill)
+                                    }
+                                }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .id(item.id)
+                    }
+                }
+                .padding(4)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .glassEffect(.regular, in: Capsule())
+            .onChange(of: selection) { _, new in
+                withAnimation(.snappy) { proxy.scrollTo(new.id, anchor: .center) }
+            }
+        }
+    }
+}

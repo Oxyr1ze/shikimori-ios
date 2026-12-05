@@ -73,24 +73,9 @@ struct SearchView: View {
 
     /// Всегда на виду над результатами (не прячется вместе с клавиатурой).
     private var modePicker: some View {
-        HScroll {
-            HStack(spacing: 8) {
-                ForEach(SearchMode.allCases) { m in
-                    Button {
-                        mode = m
-                    } label: {
-                        Text(m.title)
-                            .font(.subheadline.weight(.bold))
-                            .padding(.horizontal, 16).padding(.vertical, 9)
-                            .foregroundStyle(mode == m ? Color.white : Color.primary)
-                            .background(mode == m ? Color.accentColor : Theme.card, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+        GlassTabBar(items: SearchMode.allCases, selection: $mode, title: { $0.title })
             .padding(.horizontal, 20)
-        }
-        .padding(.vertical, 8)
+            .padding(.vertical, 8)
     }
 
     // MARK: Результаты
