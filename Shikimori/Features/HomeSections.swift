@@ -270,7 +270,6 @@ struct MediaGrid: View {
                     .onAppear { Task { await source.loadMore(after: item) } }
                 }
             }
-            .animation(.smooth(duration: 0.35), value: source.items.count)
             .padding(.horizontal, 20)
             if source.loading { ProgressView().padding() }
             if let message = source.error {

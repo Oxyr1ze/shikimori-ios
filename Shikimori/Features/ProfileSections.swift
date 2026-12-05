@@ -67,7 +67,6 @@ struct FavouritesSection: View {
                     .appearTransition(index)
                 }
             }
-            .animation(.smooth(duration: 0.35), value: filter)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

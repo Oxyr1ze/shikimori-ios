@@ -586,7 +586,6 @@ struct PersonWorksScreen: View {
                         .appearTransition(row.index % 12)
                     }
                 }
-                .animation(.smooth(duration: 0.35), value: "\(filter)|\(byDate)")
             }
             .padding(20)
             .padding(.bottom, 100)
@@ -619,7 +618,6 @@ struct PersonRolesScreen: View {
                         .appearTransition(row.index % 12)
                 }
             }
-            .animation(.smooth(duration: 0.35), value: byDate)
             .padding(20)
             .padding(.bottom, 100)
         }

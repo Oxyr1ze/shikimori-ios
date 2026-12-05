@@ -310,7 +310,6 @@ struct ForumView: View {
                     ErrorBanner(message: message) { Task { await model.reload() } }
                 }
             }
-            .animation(.smooth(duration: 0.35), value: "\(model.section.id)|\(model.topics.first?.id ?? 0)")
             .padding(.horizontal, 20)
             .padding(.bottom, 100)
         }

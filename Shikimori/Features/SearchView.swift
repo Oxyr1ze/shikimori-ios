@@ -60,7 +60,6 @@ struct SearchView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.bottom, 100)
-                    .animation(.smooth(duration: 0.35), value: "\(mode.rawValue)|\(results.first?.id ?? 0)|\(persons.first?.id ?? 0)|\(count)|\(query.count < 2)")
                 }
                 .scrollDismissesKeyboard(.immediately)
             }

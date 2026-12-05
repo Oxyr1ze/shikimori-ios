@@ -191,7 +191,6 @@ struct CatalogView: View {
                             .onAppear { Task { await model.loadMore(after: item) } }
                         }
                     }
-                    .animation(.smooth(duration: 0.35), value: "\(model.kind.rawValue)|\(model.items.first?.id ?? 0)|\(model.items.count)")
 
                     if model.loading { ProgressView().padding() }
                     if let message = model.error {

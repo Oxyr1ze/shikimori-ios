@@ -535,9 +535,6 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
     @Namespace private var pill
     @Environment(\.colorScheme) private var scheme
 
-    @State private var width: CGFloat = 0
-    @State private var dragX: CGFloat?
-
     private var pillColor: Color {
         scheme == .dark ? Color.black.opacity(0.35) : Color.black.opacity(0.08)
     }
@@ -546,58 +543,15 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
         if stretch { stretchBody } else { scrollBody }
     }
 
-    private func index(at x: CGFloat) -> Int {
-        guard width > 0, !items.isEmpty else { return 0 }
-        return min(max(Int(x / (width / CGFloat(items.count))), 0), items.count - 1)
-    }
-
-    /// Пункты на всю ширину. Если удерживать палец, таблетка «поднимается» стеклянной капсулой и идёт за пальцем;
-    /// пункт переключается, когда палец отпущен (как в нижнем меню).
+    /// Для двух-трёх пунктов: системный переключатель iOS (при удержании пальца таблетка поднимается стеклянной «линзой»).
     private var stretchBody: some View {
-        let count = max(items.count, 1)
-        let seg = width / CGFloat(count)
-        let dragging = dragX != nil
-        let selectedIndex = items.firstIndex(of: selection) ?? 0
-        let shownIndex = dragX.map { index(at: $0) } ?? selectedIndex
-        let pillX = dragX.map { min(max($0 - seg / 2, 0), max(width - seg, 0)) } ?? CGFloat(selectedIndex) * seg
-
-        return HStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                label(item, i == shownIndex)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .accessibilityAddTraits(i == selectedIndex ? [.isButton, .isSelected] : .isButton)
+        Picker("", selection: $selection) {
+            ForEach(items) { item in
+                label(item, false).tag(item)
             }
         }
-        .background(alignment: .leading) {
-            ZStack {
-                Capsule().fill(pillColor).opacity(dragging ? 0 : 1)
-                Capsule().fill(Color.clear).glassEffect(.regular, in: Capsule()).opacity(dragging ? 1 : 0)
-            }
-            .frame(width: seg)
-            .scaleEffect(dragging ? 1.12 : 1)
-            .offset(x: pillX)
-            .animation(dragging ? nil : .snappy(duration: 0.3), value: pillX)
-            .animation(.snappy(duration: 0.25), value: dragging)
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .contentShape(Capsule())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    dragX = min(max(value.location.x, 0), width)
-                }
-                .onEnded { value in
-                    let target = index(at: value.location.x)
-                    withAnimation(.snappy(duration: 0.3)) {
-                        if items.indices.contains(target) { selection = items[target] }
-                        dragX = nil
-                    }
-                }
-        )
-        .padding(4)
-        .glassEffect(.regular, in: Capsule())
-        .sensoryFeedback(.selection, trigger: shownIndex)
+        .pickerStyle(.segmented)
+        .sensoryFeedback(.selection, trigger: selection)
     }
 
     private var scrollBody: some View {
@@ -663,22 +617,20 @@ extension GlassTabBar where Label == GlassTabText {
 }
 
 /// Единое появление карточек: мягко проявляются и чуть «вырастают» на своих местах, по очереди слева направо (первые десять).
-/// Работает вместе с `.animation(.smooth, value: ...)` на контейнере. При включённом «Уменьшении движения» только проявляются.
+/// Анимация самой карточки на месте (без переходов вставки/удаления, поэтому ничего не «летит»). При «Уменьшении движения» только проявляются.
 private struct AppearTransition: ViewModifier {
     let index: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
 
     func body(content: Content) -> some View {
-        if reduceMotion {
-            content.transition(.opacity)
-        } else {
-            content.transition(.asymmetric(
-                insertion: .opacity
-                    .combined(with: .scale(scale: 0.96))
-                    .animation(.smooth(duration: 0.4).delay(Double(min(index, 9)) * 0.035)),
-                removal: .opacity.animation(.easeOut(duration: 0.15))
-            ))
-        }
+        content
+            .opacity(shown ? 1 : 0)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.96)
+            .onAppear {
+                guard !shown else { return }
+                withAnimation(.smooth(duration: 0.4).delay(Double(min(index, 9)) * 0.035)) { shown = true }
+            }
     }
 }
 
