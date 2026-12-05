@@ -268,6 +268,7 @@ struct CharacterView: View {
                                     ForEach(seyu, id: \.id) { p in
                                         NavigationLink { PersonView(id: p.id) } label: { CastAvatar(person: p) }
                                             .buttonStyle(.pressable)
+                                            .ribbonScrollEffect()
                                     }
                                 }
                             }

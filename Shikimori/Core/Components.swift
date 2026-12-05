@@ -330,26 +330,38 @@ struct MediaCard: View {
     }
 }
 
+/// Лента тайтлов: в ленте первые десять, заголовок со стрелкой открывает полный список.
 struct MediaRow: View {
     let title: String
     let items: [Media]
     var kind: MediaKind = .anime
+    private let preview = 10
 
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text(title)
-                    .font(.title3.weight(.bold))
+                NavigationLink {
+                    MediaItemsScreen(title: title, items: items, kind: kind)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("\(title) (\(items.count))").font(.title3.weight(.bold))
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
                     .padding(.horizontal, 20)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 HScroll {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(items) { item in
+                        ForEach(items.prefix(preview)) { item in
                             NavigationLink {
                                 TitleView(ref: MediaRef(id: item.id, kind: kind))
                             } label: {
                                 MediaCard(media: item)
                             }
                             .buttonStyle(.pressable)
+                            .ribbonScrollEffect()
                         }
                     }
                     .padding(.horizontal, 20)
@@ -357,6 +369,36 @@ struct MediaRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+}
+
+/// Полный список тайтлов сеткой (открывается стрелкой у ленты).
+struct MediaItemsScreen: View {
+    let title: String
+    let items: [Media]
+    var kind: MediaKind = .anime
+    @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
+
+    var body: some View {
+        let cols = [GridItem(.adaptive(minimum: (CardSize(rawValue: cardSizeRaw) ?? .medium).minWidth), spacing: 14, alignment: .top)]
+        ScrollView {
+            LazyVGrid(columns: cols, spacing: 16) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    NavigationLink {
+                        TitleView(ref: MediaRef(id: item.id, kind: kind))
+                    } label: {
+                        TitleCard(media: item, kind: kind)
+                    }
+                    .buttonStyle(.pressable)
+                    .appearTransition(index % 12)
+                }
+            }
+            .padding(20)
+            .padding(.bottom, 100)
+        }
+        .background(AppBackground())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
