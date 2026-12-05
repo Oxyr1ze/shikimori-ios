@@ -296,6 +296,7 @@ struct CharacterView: View {
         } action: { _, new in
             scrollY = max(0, new)
         }
+        .animation(.smooth(duration: 0.4), value: model.detail != nil)
         .background(alignment: .top) {
             if let d = model.detail { PosterBackdrop(urls: d.posterURLs, scrollY: scrollY) }
         }
@@ -668,6 +669,7 @@ struct PersonView: View {
                     .padding(20)
                     .padding(.top, 50)
                     .padding(.bottom, 100)
+                    .transition(.opacity)
             } else if let message = model.error {
                 ErrorBanner(message: message) { Task { await model.load(id: id) } }.padding(.top, 40)
             } else {
@@ -679,6 +681,7 @@ struct PersonView: View {
         } action: { _, new in
             scrollY = max(0, new)
         }
+        .animation(.smooth(duration: 0.4), value: model.detail != nil)
         .background(alignment: .top) {
             if let d = model.detail { PosterBackdrop(urls: d.posterURLs, scrollY: scrollY) }
         }

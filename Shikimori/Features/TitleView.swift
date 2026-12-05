@@ -212,7 +212,7 @@ struct TitleView: View {
         // где экран ниже 480 pt, весь контент сдвигался вверх)
         ScrollView {
             if let d = model.detail {
-                content(d)
+                content(d).transition(.opacity)
             } else if let message = model.error {
                 ErrorBanner(message: message) { Task { await model.load(ref) } }
                     .padding(.top, 40)
@@ -220,6 +220,7 @@ struct TitleView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
             }
         }
+        .animation(.smooth(duration: 0.4), value: model.detail != nil)
         .onScrollGeometryChange(for: CGFloat.self) { geo in
             geo.contentOffset.y + geo.contentInsets.top
         } action: { _, new in

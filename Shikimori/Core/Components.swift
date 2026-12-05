@@ -626,10 +626,10 @@ private struct AppearTransition: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .scaleEffect(shown || reduceMotion ? 1 : 0.96)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.97)
             .onAppear {
                 guard !shown else { return }
-                withAnimation(.smooth(duration: 0.4).delay(Double(min(index, 9)) * 0.035)) { shown = true }
+                withAnimation(.smooth(duration: 0.45).delay(Double(min(index, 8)) * 0.03)) { shown = true }
             }
     }
 }
@@ -638,9 +638,8 @@ private struct AppearTransition: ViewModifier {
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .opacity(configuration.isPressed ? 0.88 : 1)
-            .animation(.spring(duration: 0.25, bounce: 0.3), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.2), value: configuration.isPressed)
     }
 }
 
@@ -655,8 +654,8 @@ extension View {
     func ribbonScrollEffect() -> some View {
         scrollTransition(axis: .horizontal) { content, phase in
             content
-                .opacity(phase.isIdentity ? 1 : 0.55)
-                .scaleEffect(phase.isIdentity ? 1 : 0.93)
+                .opacity(phase.isIdentity ? 1 : 0.7)
+                .scaleEffect(phase.isIdentity ? 1 : 0.95)
         }
     }
 }
@@ -692,9 +691,5 @@ struct ShimmerView: View {
         }
         .clipped()
         .allowsHitTesting(false)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { t = 1 }
-        }
     }
 }
