@@ -191,7 +191,7 @@ struct RemoteImage: View {
     var body: some View {
         Group {
             if let shown = image ?? urls.first.flatMap({ ImageCache.inMemory($0, maxPixel: maxPixel) }) {
-                Image(uiImage: shown).resizable().scaledToFill()
+                Image(uiImage: shown).resizable().scaledToFill().transition(.opacity)
             } else if failed, let placeholder {
                 ImagePlaceholder(symbol: placeholder)
             } else {
@@ -204,7 +204,7 @@ struct RemoteImage: View {
                 for u in preview where u != urls.first {
                     let m = maxPixel
                     if let c = await Task.detached(priority: .userInitiated, operation: { ImageCache.cached(u, maxPixel: m) }).value {
-                        image = c
+                        withAnimation(.easeOut(duration: 0.25)) { image = c }
                         break
                     }
                 }
@@ -214,7 +214,7 @@ struct RemoteImage: View {
                 if ExternalImages.isFallback(u) { real = await ExternalImages.resolve(u) } else { real = u }
                 guard let real else { continue }
                 if let img = await ImageCache.fetch(real, maxPixel: maxPixel) {
-                    image = img
+                    withAnimation(.easeOut(duration: 0.25)) { image = img }
                     return
                 }
             }
@@ -223,7 +223,7 @@ struct RemoteImage: View {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 for u in urls where !ExternalImages.isFallback(u) {
                     if Task.isCancelled { return }
-                    if let img = await ImageCache.fetch(u, maxPixel: maxPixel) { image = img; return }
+                    if let img = await ImageCache.fetch(u, maxPixel: maxPixel) { withAnimation(.easeOut(duration: 0.25)) { image = img }; return }
                 }
             }
             failed = true
@@ -349,7 +349,7 @@ struct MediaRow: View {
                             } label: {
                                 MediaCard(media: item)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                         }
                     }
                     .padding(.horizontal, 20)
@@ -517,6 +517,7 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .glassEffect(.regular, in: Capsule())
+            .sensoryFeedback(.selection, trigger: selection)
             .onChange(of: selection) { _, new in
                 withAnimation(.snappy) { proxy.scrollTo(new.id, anchor: .center) }
             }
@@ -524,15 +525,50 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
     }
 }
 
+/// Единое появление карточек: проявляются, чуть «вырастают» и поднимаются снизу, по очереди (первые десять).
+/// Работает вместе с `.animation(.smooth, value: ...)` на контейнере. При включённом «Уменьшении движения» только проявляются.
+private struct AppearTransition: ViewModifier {
+    let index: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content.transition(.opacity)
+        } else {
+            content.transition(.asymmetric(
+                insertion: .opacity
+                    .combined(with: .scale(scale: 0.95))
+                    .combined(with: .offset(y: 14))
+                    .animation(.spring(duration: 0.5, bounce: 0.2).delay(Double(min(index, 9)) * 0.04)),
+                removal: .opacity.animation(.easeOut(duration: 0.15))
+            ))
+        }
+    }
+}
+
+/// Нажатие на карточку: пружинистое «вдавливание» (как на домашнем экране iOS).
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(duration: 0.25, bounce: 0.3), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == PressableStyle {
+    static var pressable: PressableStyle { PressableStyle() }
+}
 
 extension View {
-    /// Единое появление карточек: мягко проявляются и «вырастают» с небольшой задержкой по очереди (первые десять).
-    /// Работает вместе с `.animation(.smooth, value: ...)` на контейнере.
-    func appearTransition(_ index: Int) -> some View {
-        transition(.asymmetric(
-            insertion: .opacity.combined(with: .scale(scale: 0.94))
-                .animation(.smooth(duration: 0.35).delay(Double(min(index, 9)) * 0.035)),
-            removal: .opacity.animation(.easeOut(duration: 0.15))
-        ))
+    func appearTransition(_ index: Int) -> some View { modifier(AppearTransition(index: index)) }
+
+    /// Карточки в горизонтальных лентах чуть уменьшаются и бледнеют у краёв экрана.
+    func ribbonScrollEffect() -> some View {
+        scrollTransition(axis: .horizontal) { content, phase in
+            content
+                .opacity(phase.isIdentity ? 1 : 0.55)
+                .scaleEffect(phase.isIdentity ? 1 : 0.93)
+        }
     }
 }

@@ -31,6 +31,7 @@ private enum SearchMode: String, CaseIterable, Identifiable {
 }
 
 struct SearchView: View {
+    @Namespace private var zoom
     @State private var text = ""
     @State private var mode: SearchMode = .anime
     @State private var results: [Media] = []
@@ -65,7 +66,7 @@ struct SearchView: View {
             }
             .background(AppBackground())
             .navigationTitle("Поиск")
-            .navigationDestination(for: MediaRef.self) { TitleView(ref: $0) }
+            .navigationDestination(for: MediaRef.self) { TitleView(ref: $0).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
             .searchable(text: $text, prompt: mode.prompt)
             .onSubmit(of: .search) { saveRecent(query) }
             .task(id: "\(text)|\(mode.rawValue)") { await search() }
@@ -96,7 +97,8 @@ struct SearchView: View {
                 NavigationLink(value: MediaRef(id: item.id, kind: kind)) {
                     row(item, kind: kind)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
+                .matchedTransitionSource(id: MediaRef(id: item.id, kind: kind), in: zoom)
                 .appearTransition(index)
                 .simultaneousGesture(TapGesture().onEnded { saveRecent(query) })
             }
@@ -107,7 +109,7 @@ struct SearchView: View {
                 } label: {
                     personRow(p)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .appearTransition(index)
                 .simultaneousGesture(TapGesture().onEnded { saveRecent(query) })
             }

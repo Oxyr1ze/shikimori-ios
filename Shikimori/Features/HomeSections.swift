@@ -225,7 +225,8 @@ struct PagedRibbon: View {
                         } label: {
                             TitleCard(media: item, kind: model.kind, width: 124)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
+                        .ribbonScrollEffect()
                     }
                     if model.loading && model.items.isEmpty || (model.items.isEmpty && model.error == nil) {
                         ForEach(0..<3, id: \.self) { _ in
@@ -262,7 +263,7 @@ struct MediaGrid: View {
                     } label: {
                         TitleCard(media: item, kind: source.kind)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .onAppear { Task { await source.loadMore(after: item) } }
                 }
             }
