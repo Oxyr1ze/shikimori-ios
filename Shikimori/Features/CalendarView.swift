@@ -208,7 +208,7 @@ struct CalendarView: View {
                         let on = day.id == selected
                         let isToday = Calendar.current.isDateInToday(day.id)
                         Button {
-                            withAnimation(.snappy) { selected = day.id }
+                            withAppAnimation(.snappy) { selected = day.id }
                         } label: {
                             VStack(spacing: 2) {
                                 Text(Self.weekdayShort.string(from: day.id).capitalized)

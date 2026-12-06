@@ -908,7 +908,7 @@ struct SpoilerBlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+                withAppAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
             } label: {
                 HStack(spacing: 10) {
                     Text(title)

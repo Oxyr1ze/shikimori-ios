@@ -79,7 +79,7 @@ struct CollapsibleBlocks: View {
             }
             if long {
                 Button(open ? "Свернуть" : "Читать полностью") {
-                    withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+                    withAppAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
                 }
                 .font(.subheadline.weight(.semibold))
             }
@@ -296,7 +296,7 @@ struct CharacterView: View {
         } action: { _, new in
             scrollY = max(0, new)
         }
-        .animation(.smooth(duration: 0.4), value: model.detail != nil)
+        .appAnimation(.smooth(duration: 0.4), value: model.detail != nil)
         .background(alignment: .top) {
             if let d = model.detail { PosterBackdrop(urls: d.posterURLs, scrollY: scrollY) }
         }
@@ -681,7 +681,7 @@ struct PersonView: View {
         } action: { _, new in
             scrollY = max(0, new)
         }
-        .animation(.smooth(duration: 0.4), value: model.detail != nil)
+        .appAnimation(.smooth(duration: 0.4), value: model.detail != nil)
         .background(alignment: .top) {
             if let d = model.detail { PosterBackdrop(urls: d.posterURLs, scrollY: scrollY) }
         }

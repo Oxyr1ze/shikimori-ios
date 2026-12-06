@@ -119,7 +119,7 @@ final class ClubsModel: ObservableObject {
                     found[id] = club
                     await MainActor.run {
                         guard let self, self.search.isEmpty else { return }
-                        self.pinned = Self.pinnedIDs.compactMap { found[$0] }
+                        self.pinned = Self.pinnedIDs.compactMap { found[$0] }.filter { !(AppPrefs.hideAdult && $0.isCensored == true) }
                     }
                 }
             }
@@ -142,8 +142,10 @@ final class ClubsModel: ObservableObject {
         loading = true
         defer { if gen == generation { loading = false } }
         do {
-            let result = try await AuthManager.shared.clubs(search: search, page: page, limit: pageSize)
+            var result = try await AuthManager.shared.clubs(search: search, page: page, limit: pageSize)
             guard gen == generation else { return }
+            let fullCount = result.count
+            if AppPrefs.hideAdult { result = result.filter { $0.isCensored != true } }
             if reset {
                 items = result.filter { !Self.pinnedIDs.contains($0.id) || !search.isEmpty }
                 if search.isEmpty { DiskCache.save(result, key: "clubs-first-v1") }
@@ -152,7 +154,7 @@ final class ClubsModel: ObservableObject {
                 items += result.filter { !known.contains($0.id) && (!Self.pinnedIDs.contains($0.id) || !search.isEmpty) }
             }
             page += 1
-            hasMore = result.count >= pageSize
+            hasMore = fullCount >= pageSize
             error = nil
             loaded = true
         } catch is CancellationError {

@@ -238,7 +238,7 @@ struct PagedRibbon: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .animation(.smooth(duration: 0.4), value: model.items.count)
+                .appAnimation(.smooth(duration: 0.4), value: model.items.count)
                 // фиксированная высота: карточка с названием не обрезается, даже если лента сначала показала заглушки
                 .frame(height: 252, alignment: .top)
             }

@@ -220,7 +220,7 @@ struct TitleView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
             }
         }
-        .animation(.smooth(duration: 0.4), value: model.detail != nil)
+        .appAnimation(.smooth(duration: 0.4), value: model.detail != nil)
         .onScrollGeometryChange(for: CGFloat.self) { geo in
             geo.contentOffset.y + geo.contentInsets.top
         } action: { _, new in
@@ -300,7 +300,7 @@ struct TitleView: View {
             .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 100)
-            .animation(.smooth(duration: 0.3), value: tab)
+            .appAnimation(.smooth(duration: 0.3), value: tab)
     }
     }
 
@@ -537,7 +537,7 @@ struct TitleView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 5) {
                                 Text("\(done)").font(.system(size: 24, weight: .heavy))
                                     .contentTransition(.numericText())
-                                    .animation(.smooth, value: done)
+                                    .appAnimation(.smooth, value: done)
                                 if total > 0 {
                                     Text("из \(total)").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                                 }
@@ -546,7 +546,7 @@ struct TitleView: View {
                                 ProgressView(value: Double(min(done, total)), total: Double(total))
                                     .tint(Theme.accent)
                                     .frame(maxWidth: 150)
-                                    .animation(.smooth(duration: 0.5), value: done)
+                                    .appAnimation(.smooth(duration: 0.5), value: done)
                             }
                         }
                         Spacer()
@@ -566,7 +566,7 @@ struct TitleView: View {
                                 Text((rate.score ?? 0) > 0 ? "\(rate.score ?? 0) / 10" : "Не оценено")
                                     .font(.subheadline.weight(.bold))
                                     .contentTransition(.numericText())
-                                    .animation(.smooth, value: rate.score)
+                                    .appAnimation(.smooth, value: rate.score)
                             }
                         }
                         .buttonStyle(.glass)
@@ -579,7 +579,7 @@ struct TitleView: View {
                             .font(.headline.weight(.heavy))
                             .frame(minWidth: 64)
                             .contentTransition(.numericText())
-                            .animation(.smooth, value: rate.rewatches)
+                            .appAnimation(.smooth, value: rate.rewatches)
                         stepButton("plus", label: "Больше") { await model.changeRewatches(by: 1) }
                     }
                     Button {
@@ -636,7 +636,7 @@ struct TitleView: View {
                     .lineLimit(descOpen ? nil : 5)
                 if text.count > 260 {
                     Button(descOpen ? "Свернуть" : "Показать больше") {
-                        withAnimation(.easeInOut(duration: 0.2)) { descOpen.toggle() }
+                        withAppAnimation(.easeInOut(duration: 0.2)) { descOpen.toggle() }
                     }
                     .font(.footnote.weight(.semibold))
                 }
@@ -1262,7 +1262,7 @@ struct ExpandableChipsCard: View {
                     }
                     if names.count > limit {
                         Button {
-                            withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+                            withAppAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
                         } label: {
                             Text(open ? "Свернуть" : "Ещё \(names.count - limit)")
                                 .font(.footnote.weight(.semibold))
@@ -1302,7 +1302,7 @@ private struct FoldRow<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+                withAppAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)

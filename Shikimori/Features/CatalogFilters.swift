@@ -135,12 +135,15 @@ enum CatalogOptions {
         ("S", "Меньше 10 мин"), ("D", "10–30 мин"), ("F", "Больше 30 мин")
     ]
 
-    static let ratings: [(String, String)] = [
-        ("g", SiteLabels.ageRating("g") ?? "G"), ("pg", SiteLabels.ageRating("pg") ?? "PG"),
-        ("pg_13", SiteLabels.ageRating("pg_13") ?? "PG-13"),
-        ("r", SiteLabels.ageRating("r") ?? "R"), ("r_plus", SiteLabels.ageRating("r_plus") ?? "R+"),
-        ("rx", SiteLabels.ageRating("rx") ?? "Rx")
-    ]
+    static var ratings: [(String, String)] {
+        var list: [(String, String)] = [
+            ("g", SiteLabels.ageRating("g") ?? "G"), ("pg", SiteLabels.ageRating("pg") ?? "PG"),
+            ("pg_13", SiteLabels.ageRating("pg_13") ?? "PG-13"),
+            ("r", SiteLabels.ageRating("r") ?? "R"), ("r_plus", SiteLabels.ageRating("r_plus") ?? "R+")
+        ]
+        if !AppPrefs.hideAdult { list.append(("rx", SiteLabels.ageRating("rx") ?? "Rx")) }
+        return list
+    }
 
     static let origins: [(String, String)] = [
         "original", "manga", "web_manga", "four_koma_manga", "light_novel", "novel",

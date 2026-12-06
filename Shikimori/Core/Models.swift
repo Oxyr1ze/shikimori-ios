@@ -78,8 +78,7 @@ struct Media: Codable, Identifiable, Hashable {
     var releasedOn: String?
 
     var title: String {
-        if let r = russian, !r.isEmpty { return r }
-        return name
+        return AppPrefs.pickTitle(russian: russian, name: name, english: nil, japanese: nil)
     }
     /// Дата выхода для сортировки (строка вида 2013-04-07).
     var sortDate: String { airedOn ?? releasedOn ?? "" }
@@ -174,8 +173,7 @@ struct CastPerson: Codable, Hashable {
     }
 
     var title: String {
-        if let r = russian, !r.isEmpty { return r }
-        return name ?? ""
+        return AppPrefs.pickTitle(russian: russian, name: name, english: nil, japanese: nil)
     }
     /// Копия с постером, как на сайте (GraphQL): запасные картинки после него нужны только при сбое загрузки.
     func withPoster(_ p: PosterURLs) -> CastPerson {
@@ -350,8 +348,7 @@ struct MediaDetail: Codable, Identifiable {
     var posterURLs: PosterURLs?
 
     var title: String {
-        if let r = russian, !r.isEmpty { return r }
-        return name
+        return AppPrefs.pickTitle(russian: russian, name: name, english: english?.compactMap { $0 }.first, japanese: japanese?.compactMap { $0 }.first)
     }
     var posterCandidates: [URL] {
         let mangaKinds: Set<String> = ["manga", "manhwa", "manhua", "one_shot", "doujin", "light_novel", "novel"]
@@ -625,8 +622,7 @@ struct HistoryTarget: Codable, Hashable {
     var score: String?
     var posterURLs: [URL] { urlList([image?.preview, image?.original, image?.x96]) }
     var title: String {
-        if let r = russian, !r.isEmpty { return r }
-        return name ?? ""
+        return AppPrefs.pickTitle(russian: russian, name: name, english: nil, japanese: nil)
     }
     var kind: MediaKind {
         let u = url ?? ""
@@ -671,8 +667,7 @@ struct CharacterDetail: Codable {
     var favoured: LooseBool?
 
     var title: String {
-        if let r = russian, !r.isEmpty { return r }
-        return name ?? ""
+        return AppPrefs.pickTitle(russian: russian, name: name, english: nil, japanese: japanese)
     }
     var posterURLs: [URL] {
         if let g = gqlPoster, g.original != nil || g.main != nil { return urlList([g.original, g.main, g.preview]) + (ExternalImages.url("characters", id).map { [$0] } ?? []) }
@@ -716,8 +711,7 @@ struct PersonDetail: Codable {
     var seyuFavoured: LooseBool?
 
     var title: String {
-        if let r = russian, !r.isEmpty { return r }
-        return name ?? ""
+        return AppPrefs.pickTitle(russian: russian, name: name, english: nil, japanese: japanese)
     }
     var posterURLs: [URL] {
         if let g = gqlPoster, g.original != nil || g.main != nil { return urlList([g.original, g.main, g.preview]) + (ExternalImages.url("people", id).map { [$0] } ?? []) }

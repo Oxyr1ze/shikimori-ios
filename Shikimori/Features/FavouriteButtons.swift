@@ -20,7 +20,7 @@ struct FavouriteButton: View {
                 .symbolEffect(.bounce, value: on)
         }
         .disabled(busy)
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .haptic(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(on ? "Убрать из избранного" : "Добавить в избранное")
         .onChange(of: initial, initial: true) { _, value in
             if !busy { on = value ?? false }
@@ -91,7 +91,7 @@ struct PersonFavouriteMenu: View {
                 .foregroundStyle(anyOn ? Theme.accent : Color.primary)
         }
         .disabled(busy || detail == nil)
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .haptic(.impact(weight: .light), trigger: taps)
         .onChange(of: detail?.id, initial: true) { _, _ in read(detail) }
         .alert("Избранное", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("Понятно", role: .cancel) {}

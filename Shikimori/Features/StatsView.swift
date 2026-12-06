@@ -66,7 +66,7 @@ struct StatsView: View {
                         VStack(spacing: 0) {
                             ForEach(Array(statuses.enumerated()), id: \.element.name) { i, s in
                                 Button {
-                                    withAnimation(.snappy(duration: 0.3)) { selected = selected == s.name ? nil : s.name }
+                                    withAppAnimation(.snappy(duration: 0.3)) { selected = selected == s.name ? nil : s.name }
                                 } label: {
                                     HStack(spacing: 10) {
                                         Circle().fill(color(s.name)).frame(width: 10, height: 10)
@@ -105,7 +105,7 @@ struct StatsView: View {
                 sweep = 0
                 shownTotal = 0
                 try? await Task.sleep(nanoseconds: 80_000_000)
-                withAnimation(.smooth(duration: 1.0)) { sweep = 1; shownTotal = total }
+                withAppAnimation(.smooth(duration: 1.0)) { sweep = 1; shownTotal = total }
             }
         }
     }
@@ -159,7 +159,7 @@ struct StatsView: View {
             }
         }
         .padding(12)
-        .animation(.smooth(duration: 0.3), value: selected)
+        .appAnimation(.smooth(duration: 0.3), value: selected)
     }
 
     private func summary(_ value: String, _ label: String) -> some View {

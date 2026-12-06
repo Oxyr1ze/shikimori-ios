@@ -93,7 +93,7 @@ struct RateBadge: View {
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
             }
             .allowsHitTesting(false)
-            .animation(.spring(duration: 0.4, bounce: 0.4), value: raw)
+            .appAnimation(.spring(duration: 0.4, bounce: 0.4), value: raw)
         }
     }
 }

@@ -204,7 +204,7 @@ struct RemoteImage: View {
                 for u in preview where u != urls.first {
                     let m = maxPixel
                     if let c = await Task.detached(priority: .userInitiated, operation: { ImageCache.cached(u, maxPixel: m) }).value {
-                        withAnimation(.easeOut(duration: 0.25)) { image = c }
+                        withAppAnimation(.easeOut(duration: 0.25)) { image = c }
                         break
                     }
                 }
@@ -214,7 +214,7 @@ struct RemoteImage: View {
                 if ExternalImages.isFallback(u) { real = await ExternalImages.resolve(u) } else { real = u }
                 guard let real else { continue }
                 if let img = await ImageCache.fetch(real, maxPixel: maxPixel) {
-                    withAnimation(.easeOut(duration: 0.25)) { image = img }
+                    withAppAnimation(.easeOut(duration: 0.25)) { image = img }
                     return
                 }
             }
@@ -223,7 +223,7 @@ struct RemoteImage: View {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 for u in urls where !ExternalImages.isFallback(u) {
                     if Task.isCancelled { return }
-                    if let img = await ImageCache.fetch(u, maxPixel: maxPixel) { withAnimation(.easeOut(duration: 0.25)) { image = img }; return }
+                    if let img = await ImageCache.fetch(u, maxPixel: maxPixel) { withAppAnimation(.easeOut(duration: 0.25)) { image = img }; return }
                 }
             }
             failed = true
@@ -506,7 +506,7 @@ struct SegmentedBar: View {
             .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * (grown ? 1 : 0)) }
         }
         .frame(height: height)
-        .onAppear { withAnimation(.smooth(duration: 0.8).delay(0.1)) { grown = true } }
+        .onAppear { withAppAnimation(.smooth(duration: 0.8).delay(0.1)) { grown = true } }
     }
 }
 
@@ -551,7 +551,7 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
             }
         }
         .pickerStyle(.segmented)
-        .sensoryFeedback(.selection, trigger: selection)
+        .haptic(.selection, trigger: selection)
     }
 
     private var scrollBody: some View {
@@ -561,7 +561,7 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
                     ForEach(items) { item in
                         let selected = item == selection
                         Button {
-                            withAnimation(.snappy(duration: 0.3)) { selection = item }
+                            withAppAnimation(.snappy(duration: 0.3)) { selection = item }
                         } label: {
                             label(item, selected)
                                 .padding(.horizontal, 18)
@@ -581,9 +581,9 @@ struct GlassTabBar<Item: Hashable & Identifiable, Label: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .glassEffect(.regular, in: Capsule())
-            .sensoryFeedback(.selection, trigger: selection)
+            .haptic(.selection, trigger: selection)
             .onChange(of: selection) { _, new in
-                withAnimation(.snappy) { proxy.scrollTo(new.id, anchor: .center) }
+                withAppAnimation(.snappy) { proxy.scrollTo(new.id, anchor: .center) }
             }
         }
     }
@@ -627,7 +627,7 @@ private struct AppearTransition: ViewModifier {
     /// сразу на месте, чтобы при листании карточки не «догоняли» глаз.
     init(index: Int) {
         self.index = index
-        _shown = State(initialValue: index >= 9)
+        _shown = State(initialValue: index >= 9 || !AppPrefs.animations)
     }
 
     func body(content: Content) -> some View {
@@ -636,7 +636,7 @@ private struct AppearTransition: ViewModifier {
             .scaleEffect(shown || reduceMotion ? 1 : 0.97)
             .onAppear {
                 guard !shown else { return }
-                withAnimation(.smooth(duration: 0.4).delay(Double(index) * 0.03)) { shown = true }
+                withAppAnimation(.smooth(duration: 0.4).delay(Double(index) * 0.03)) { shown = true }
             }
     }
 }
@@ -645,8 +645,8 @@ private struct AppearTransition: ViewModifier {
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.snappy(duration: 0.2), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && AppPrefs.animations ? 0.97 : 1)
+            .appAnimation(.snappy(duration: 0.2), value: configuration.isPressed)
     }
 }
 
@@ -661,8 +661,8 @@ extension View {
     func ribbonScrollEffect() -> some View {
         scrollTransition(axis: .horizontal) { content, phase in
             content
-                .opacity(phase.isIdentity ? 1 : 0.7)
-                .scaleEffect(phase.isIdentity ? 1 : 0.95)
+                .opacity(phase.isIdentity || !AppPrefs.animations ? 1 : 0.7)
+                .scaleEffect(phase.isIdentity || !AppPrefs.animations ? 1 : 0.95)
         }
     }
 }
@@ -675,7 +675,7 @@ struct GrowBar<Content: View>: View {
 
     var body: some View {
         content(grown ? 1 : 0)
-            .onAppear { withAnimation(.smooth(duration: 0.7).delay(0.05)) { grown = true } }
+            .onAppear { withAppAnimation(.smooth(duration: 0.7).delay(0.05)) { grown = true } }
     }
 }
 

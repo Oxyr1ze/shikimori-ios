@@ -354,7 +354,7 @@ struct AboutCard: View {
             }
             if isLong {
                 Button(open ? "Свернуть" : "Показать полностью") {
-                    withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+                    withAppAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
                 }
                 .font(.subheadline.weight(.semibold))
             }

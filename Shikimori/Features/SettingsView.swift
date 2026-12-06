@@ -3,6 +3,12 @@ import SwiftUI
 /// Настройки приложения: тема, размер карточек, уведомления, кэш, сведения о версии.
 struct SettingsView: View {
     @AppStorage("app.theme") private var theme = 0
+    @AppStorage("app.titleMode") private var titleMode = 0
+    @AppStorage("app.startTab") private var startTab = 0
+    @AppStorage("app.startKind") private var startKind = 0
+    @AppStorage("app.haptics") private var haptics = true
+    @AppStorage("app.animations") private var animations = true
+    @AppStorage("app.hideAdult") private var hideAdult = false
     @AppStorage("catalog.cardSize") private var cardSizeRaw = CardSize.medium.rawValue
     @ObservedObject private var notif = EpisodeNotifications.shared
     @State private var cacheBytes: Int?
@@ -48,6 +54,62 @@ struct SettingsView: View {
                                 ForEach(CardSize.allCases) { sizeTile($0) }
                             }
                         }
+                    }
+                }
+
+                section("Названия") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("Названия", selection: $titleMode) {
+                            Text("Русские").tag(0)
+                            Text("English").tag(1)
+                            Text("Японские").tag(2)
+                        }
+                        .pickerStyle(.segmented)
+                        Text("В списках сайт отдаёт только русское название и латиницу (ромадзи), поэтому там «English» и «Японские» покажут ромадзи. Настоящие английские и японские названия берутся на странице тайтла, персонажа и человека. Если нужного названия нет, показывается ближайшее. Изменение применяется при следующей загрузке экрана.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+
+                section("Запуск") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Вкладка при запуске").font(.subheadline.weight(.bold))
+                            Picker("Вкладка", selection: $startTab) {
+                                Text("Главная").tag(0)
+                                Text("Каталог").tag(1)
+                                Text("Списки").tag(2)
+                                Text("Профиль").tag(3)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                        Divider()
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Раздел на Главной").font(.subheadline.weight(.bold))
+                            Picker("Раздел", selection: $startKind) {
+                                Text("Аниме").tag(0)
+                                Text("Манга").tag(1)
+                                Text("Ранобэ").tag(2)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                    }
+                }
+
+                section("Отклик") {
+                    VStack(spacing: 4) {
+                        Toggle("Вибрация", isOn: $haptics)
+                        Divider()
+                        Toggle("Анимации", isOn: $animations)
+                    }
+                    .font(.body.weight(.semibold))
+                }
+
+                section("Контент") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle("Скрывать 18+", isOn: $hideAdult)
+                            .font(.body.weight(.semibold))
+                        Text("Прячет хентай и яой/юри в каталоге, убирает «Rx» из фильтра рейтинга и скрывает клубы 18+. Применяется при следующей загрузке списков.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
 
@@ -142,7 +204,7 @@ struct SettingsView: View {
             Button("Очистить", role: .destructive) {
                 Task {
                     await Task.detached(priority: .utility) { ImageCache.clearDisk() }.value
-                    withAnimation(.smooth) { cleared = true }
+                    withAppAnimation(.smooth) { cleared = true }
                     await refreshSize()
                 }
             }
@@ -153,7 +215,7 @@ struct SettingsView: View {
 
     private func refreshSize() async {
         let bytes = await Task.detached(priority: .utility) { ImageCache.diskSize() }.value
-        withAnimation(.smooth) { cacheBytes = bytes }
+        withAppAnimation(.smooth) { cacheBytes = bytes }
     }
 
     // MARK: Детали
@@ -199,7 +261,7 @@ struct SettingsView: View {
     private func themeTile(_ value: Int, _ title: String) -> some View {
         let selected = theme == value
         return Button {
-            withAnimation(.smooth(duration: 0.25)) { theme = value }
+            withAppAnimation(.smooth(duration: 0.25)) { theme = value }
         } label: {
             VStack(spacing: 8) {
                 themePreview(value)
@@ -211,7 +273,7 @@ struct SettingsView: View {
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(selected ? Theme.accent : Color.clear, lineWidth: 2))
         }
         .buttonStyle(.pressable)
-        .sensoryFeedback(.selection, trigger: theme)
+        .haptic(.selection, trigger: theme)
     }
 
     private func sizeTile(_ size: CardSize) -> some View {
@@ -219,7 +281,7 @@ struct SettingsView: View {
         let cols = size == .small ? 3 : (size == .medium ? 2 : 1)
         let count = size == .small ? 9 : (size == .medium ? 4 : 2)
         return Button {
-            withAnimation(.smooth(duration: 0.25)) { cardSizeRaw = size.rawValue }
+            withAppAnimation(.smooth(duration: 0.25)) { cardSizeRaw = size.rawValue }
         } label: {
             VStack(spacing: 8) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: cols), spacing: 3) {
@@ -238,7 +300,7 @@ struct SettingsView: View {
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(selected ? Theme.accent : Color.clear, lineWidth: 2))
         }
         .buttonStyle(.pressable)
-        .sensoryFeedback(.selection, trigger: cardSizeRaw)
+        .haptic(.selection, trigger: cardSizeRaw)
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

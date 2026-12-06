@@ -337,7 +337,7 @@ struct CommentRowView: View {
             }
             if long {
                 Button(open ? "Свернуть" : "Читать далее") {
-                    withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+                    withAppAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
                 }
                 .font(.subheadline.weight(.semibold))
                 .buttonStyle(.plain)

@@ -4,7 +4,7 @@ struct HomeView: View {
     @ObservedObject private var auth = AuthManager.shared
     @State private var randomRef: MediaRef?
     @State private var refreshID = UUID()
-    @State private var kindRaw = MediaKind.anime.rawValue
+    @State private var kindRaw = AppPrefs.startKind.rawValue
     @State private var mailURL: IdentifiedURL?
 
     private var kind: MediaKind { MediaKind(rawValue: kindRaw) ?? .anime }
@@ -32,7 +32,7 @@ struct HomeView: View {
                 .padding(.bottom, 100)
                 .id("\(refreshID)-\(kindRaw)")
                 .transition(.opacity)
-                .animation(.smooth(duration: 0.3), value: kindRaw)
+                .appAnimation(.smooth(duration: 0.3), value: kindRaw)
             }
             .background(AppBackground())
             .navigationTitle("Shikimori")

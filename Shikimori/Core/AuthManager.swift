@@ -263,6 +263,8 @@ final class AuthManager: ObservableObject {
         if let status, !status.isEmpty { q.append(URLQueryItem(name: "status", value: status)) }
         if let search, !search.isEmpty { q.append(URLQueryItem(name: "search", value: search)) }
         q += filters
+        // «Скрывать 18+»: параметр сайта censored=true прячет хентай, яой и юри
+        if AppPrefs.hideAdult, !q.contains(where: { $0.name == "censored" }) { q.append(URLQueryItem(name: "censored", value: "true")) }
         var items: [Media] = try await get("/api/\(kind.path)", query: q)
         if !withPosters { return items }
         let posters = await fetchPosters(ids: items.map(\.id), kind: kind)

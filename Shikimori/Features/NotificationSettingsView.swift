@@ -125,7 +125,7 @@ struct NotificationSettingsView: View {
                         .overlay(Capsule().stroke(on ? Theme.accent : Color.primary.opacity(0.1), lineWidth: 1))
                     }
                     .buttonStyle(.pressable)
-                    .sensoryFeedback(.selection, trigger: on)
+                    .haptic(.selection, trigger: on)
                 }
             }
         }

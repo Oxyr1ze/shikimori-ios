@@ -64,11 +64,13 @@ struct MainTabs: View {
     @ObservedObject private var router = NotificationRouter.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var selection = AppPrefs.startTab
+
     var body: some View {
-        TabView {
-            Tab("Главная", systemImage: "house.fill") { HomeView() }
-            Tab("Каталог", systemImage: "square.grid.2x2.fill") { CatalogView() }
-            Tab("Списки", systemImage: "bookmark.fill") {
+        TabView(selection: $selection) {
+            Tab("Главная", systemImage: "house.fill", value: 0) { HomeView() }
+            Tab("Каталог", systemImage: "square.grid.2x2.fill", value: 1) { CatalogView() }
+            Tab("Списки", systemImage: "bookmark.fill", value: 2) {
                 if auth.isAuthorized {
                     ListsView()
                 } else {
@@ -76,8 +78,8 @@ struct MainTabs: View {
                                 text: "Войдите в аккаунт Shikimori, чтобы вести списки: смотрю, запланировано, просмотрено, отмечать серии и ставить оценки.")
                 }
             }
-            Tab("Профиль", systemImage: "person.fill") { ProfileView() }
-            Tab(role: .search) { SearchView() }
+            Tab("Профиль", systemImage: "person.fill", value: 3) { ProfileView() }
+            Tab(value: 4, role: .search) { SearchView() }
         }
         .task {
             RateStore.shared.restore()
