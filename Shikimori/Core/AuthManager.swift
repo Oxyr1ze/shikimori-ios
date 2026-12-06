@@ -187,14 +187,14 @@ final class AuthManager: ObservableObject {
     // MARK: Сетевой слой
 
     func send(_ method: String, _ path: String, query: [URLQueryItem] = [],
-              json: Any? = nil, attempt: Int = 0, timeout: TimeInterval = 25) async throws -> Data {
+              json: Any? = nil, attempt: Int = 0) async throws -> Data {
         guard var comps = URLComponents(string: ShikiConfig.host + path) else {
             throw ShikiError.network("неверный адрес")
         }
         if !query.isEmpty { comps.queryItems = query }
         guard let url = comps.url else { throw ShikiError.network("неверный адрес") }
 
-        var req = URLRequest(url: url, timeoutInterval: timeout)
+        var req = URLRequest(url: url, timeoutInterval: 25)
         req.httpMethod = method
         req.setValue(ShikiConfig.userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -222,20 +222,20 @@ final class AuthManager: ObservableObject {
             return data
         case 401:
             if attempt == 0, await refreshTokens() {
-                return try await send(method, path, query: query, json: json, attempt: 1, timeout: timeout)
+                return try await send(method, path, query: query, json: json, attempt: 1)
             }
             user = nil
             throw ShikiError.unauthorized
         case 429 where attempt < 2:
             try? await Task.sleep(nanoseconds: 1_200_000_000)
-            return try await send(method, path, query: query, json: json, attempt: attempt + 1, timeout: timeout)
+            return try await send(method, path, query: query, json: json, attempt: attempt + 1)
         default:
             throw ShikiError.http(code, String(decoding: data, as: UTF8.self))
         }
     }
 
-    func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [], timeout: TimeInterval = 25) async throws -> T {
-        let data = try await send("GET", path, query: query, timeout: timeout)
+    func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+        let data = try await send("GET", path, query: query)
         do {
             return try decoder.decode(T.self, from: data)
         } catch {
