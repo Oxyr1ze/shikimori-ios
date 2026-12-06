@@ -371,6 +371,7 @@ struct ForumView: View {
                     Spacer(minLength: 4)
                     Label("\(t.commentsCount ?? 0)", systemImage: "bubble.left")
                         .font(.caption.weight(.bold))
+                        .lineLimit(1).fixedSize()
                         .padding(.horizontal, 9).padding(.vertical, 3)
                         .background(Color.primary.opacity(0.1), in: Capsule())
                 }

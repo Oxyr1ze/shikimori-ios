@@ -490,7 +490,8 @@ struct CommentImage: View {
             if let image {
                 Image(uiImage: image)
                     .resizable().scaledToFit()
-                    .frame(maxWidth: image.size.width, maxHeight: 420, alignment: .leading)
+                    .frame(maxWidth: image.size.width, maxHeight: 420)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onTapGesture { open = true }
             } else if failed {
@@ -508,12 +509,11 @@ struct CommentImage: View {
                 .foregroundStyle(.secondary)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.secondary.opacity(0.12))
+                .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 90)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         // Кэш на диске, уменьшенная копия, повтор при сбое; если лёгкая картинка не открылась, пробуем оригинал
         .task(id: "\(url.absoluteString)#\(attempt)") {
             if image == nil { image = await ImageCache.fetch(url, maxPixel: 1400) }
@@ -746,35 +746,33 @@ struct CommentVideo: View {
 
     var body: some View {
         Button { open = true } label: {
-            ZStack {
-                Color.black
-                if let thumb {
-                    AsyncImage(url: thumb) { phase in
-                        if let image = phase.image { image.resizable().scaledToFill() }
+            Color.black
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    if let thumb {
+                        AsyncImage(url: thumb) { phase in
+                            if let image = phase.image { image.resizable().scaledToFill() }
+                        }
                     }
                 }
-                Image(systemName: "play.fill")
-                    .font(.title)
-                    .foregroundStyle(.white)
-                    .padding(20)
-                    .background(.black.opacity(0.55), in: Circle())
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        Label(hosting.isEmpty ? "видео" : hosting, systemImage: "play.rectangle.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(.black.opacity(0.65), in: Capsule())
-                    }
+                .overlay {
+                    Image(systemName: "play.fill")
+                        .font(.title)
+                        .foregroundStyle(.white)
+                        .padding(20)
+                        .background(.black.opacity(0.55), in: Circle())
                 }
-                .padding(10)
-            }
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(alignment: .bottomTrailing) {
+                    Label(hosting.isEmpty ? "видео" : hosting, systemImage: "play.rectangle.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.black.opacity(0.65), in: Capsule())
+                        .padding(10)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
         .fullScreenCover(isPresented: $open) {

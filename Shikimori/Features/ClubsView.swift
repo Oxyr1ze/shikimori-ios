@@ -87,7 +87,7 @@ final class ClubsModel: ObservableObject {
             if items.isEmpty, let cached = DiskCache.load([Club].self, key: "clubs-first-v1") {
                 items = cached.filter { !Self.pinnedIDs.contains($0.id) }
             }
-            if pinned.isEmpty, let cached = DiskCache.load([Club].self, key: "clubs-pinned-v1") { pinned = cached }
+            if pinned.isEmpty, let cached = DiskCache.load([Club].self, key: "clubs-pinned-v2") { pinned = cached }
             startPinned()
         } else {
             pinned = []
@@ -105,7 +105,14 @@ final class ClubsModel: ObservableObject {
             var found: [Int: Club] = [:]
             await withTaskGroup(of: (Int, Club?).self) { group in
                 for id in Self.pinnedIDs {
-                    group.addTask { (id, try? await AuthManager.shared.club(id: id)) }
+                    group.addTask {
+                        // тяжёлые клубы иногда не отвечают с первого раза: до трёх попыток с паузой
+                        for attempt in 0..<3 {
+                            if let club = try? await AuthManager.shared.club(id: id) { return (id, club) }
+                            try? await Task.sleep(nanoseconds: UInt64(attempt + 1) * 1_500_000_000)
+                        }
+                        return (id, nil)
+                    }
                 }
                 for await (id, club) in group {
                     guard let club else { continue }
@@ -118,8 +125,9 @@ final class ClubsModel: ObservableObject {
             }
             await MainActor.run {
                 guard let self else { return }
-                if !found.isEmpty { DiskCache.save(Self.pinnedIDs.compactMap { found[$0] }, key: "clubs-pinned-v1") }
-                self.pinnedStarted = !found.isEmpty
+                // сохраняем только полный набор, чтобы неполный результат не закрепился на телефоне
+                if found.count == Self.pinnedIDs.count { DiskCache.save(Self.pinnedIDs.compactMap { found[$0] }, key: "clubs-pinned-v2") }
+                self.pinnedStarted = found.count == Self.pinnedIDs.count
             }
         }
     }
@@ -854,6 +862,7 @@ struct ClubTopicRow: View {
                     if let c = topic.commentsCount {
                         Label("\(c)", systemImage: "bubble.left")
                             .fontWeight(.bold)
+                            .lineLimit(1).fixedSize()
                             .padding(.horizontal, 9).padding(.vertical, 3)
                             .background(Color.primary.opacity(0.1), in: Capsule())
                     }
