@@ -6,7 +6,7 @@ enum AppPrefs {
         UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
     }
 
-    /// Как показывать названия: 0 — русские, 1 — английские (латиницей), 2 — японские (оригинал).
+    /// Как показывать названия: 0 — русские, любое другое значение — ромадзи (латиницей).
     static var titleMode: Int { UserDefaults.standard.integer(forKey: "app.titleMode") }
     static var haptics: Bool { bool("app.haptics", true) }
     static var animations: Bool { bool("app.animations", true) }
@@ -25,11 +25,8 @@ enum AppPrefs {
             guard let s = s?.trimmingCharacters(in: .whitespaces), !s.isEmpty else { return nil }
             return s
         }
-        switch titleMode {
-        case 1: return ok(english) ?? ok(name) ?? ok(russian) ?? ""
-        case 2: return ok(japanese) ?? ok(name) ?? ok(russian) ?? ""
-        default: return ok(russian) ?? ok(name) ?? ""
-        }
+        if titleMode != 0 { return ok(name) ?? ok(russian) ?? "" }
+        return ok(russian) ?? ok(name) ?? ""
     }
 }
 
