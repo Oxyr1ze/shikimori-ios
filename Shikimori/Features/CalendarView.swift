@@ -132,6 +132,11 @@ struct CalendarView: View {
         return day.items.filter { filter.allows(rates.status(RateStore.key(.anime, $0.anime.id))) }
     }
 
+    private func countText(_ day: CalendarModel.Day, _ items: [CalendarItem]) -> String {
+        let mine = items.filter { rates.status(RateStore.key(.anime, $0.anime.id)) != nil }.count
+        return mine > 0 ? "\(titlesText(items.count)) · \(mine) из ваших списков" : titlesText(items.count)
+    }
+
     private func titlesText(_ n: Int) -> String {
         let m10 = n % 10, m100 = n % 100
         let word = (m10 == 1 && m100 != 11) ? "тайтл" : ((2...4).contains(m10) && !(12...14).contains(m100)) ? "тайтла" : "тайтлов"
@@ -205,19 +210,20 @@ struct CalendarView: View {
                         Button {
                             withAnimation(.snappy) { selected = day.id }
                         } label: {
-                            VStack(spacing: 3) {
+                            VStack(spacing: 2) {
                                 Text(Self.weekdayShort.string(from: day.id).capitalized)
                                     .font(.caption.weight(.semibold))
                                     .opacity(on ? 1 : 0.7)
                                 Text(Self.dayNumber.string(from: day.id))
-                                    .font(.title3.weight(.bold))
+                                    .font(.title3.weight(.heavy))
                                 Circle()
-                                    .fill(isToday ? (on ? Color.white : Theme.accent) : Color.clear)
+                                    .fill(hasMine(day) ? (on ? Color.white : Theme.accent) : Color.clear)
                                     .frame(width: 5, height: 5)
                             }
-                            .frame(width: 50, height: 66)
+                            .frame(width: 52, height: 72)
                             .foregroundStyle(on ? Color.white : Color.primary)
-                            .background(on ? Theme.accent : Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .background(on ? Theme.accent : Theme.card, in: Capsule())
+                            .overlay { if isToday && !on { Capsule().strokeBorder(Theme.accent.opacity(0.7), lineWidth: 1.5) } }
                         }
                         .buttonStyle(.plain)
                         .id(day.id)
@@ -242,9 +248,9 @@ struct CalendarView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(dayTitle(day.id)).font(.title3.weight(.bold))
+                    Text(dayTitle(day.id)).font(.system(size: 28, weight: .heavy))
                     Spacer()
-                    Text(titlesText(items.count)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(countText(day, items)).font(.subheadline).foregroundStyle(.secondary)
                 }
                 if filter != .all {
                     Label(filter.title, systemImage: filter.icon)
@@ -259,15 +265,11 @@ struct CalendarView: View {
                     )
                     .padding(.top, 30)
                 } else {
-                    LazyVGrid(columns: cols, spacing: 18) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            NavigationLink {
-                                TitleView(ref: MediaRef(id: item.anime.id, kind: .anime))
-                            } label: {
-                                cell(item)
-                            }
-                            .buttonStyle(.pressable)
-                            .appearTransition(index)
+                    let nextID = Calendar.current.isDateInToday(day.id) ? slots(items).first(where: { ($0.date ?? .distantPast) > Date() })?.id : nil
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(Array(slots(items).enumerated()), id: \.element.id) { index, slot in
+                            slotRow(slot, isNext: slot.id == nextID)
+                                .appearTransition(index)
                         }
                     }
                 }
@@ -282,33 +284,96 @@ struct CalendarView: View {
         .refreshable { await model.load() }
     }
 
-    private func cell(_ item: CalendarItem) -> some View {
-        let aired = (item.date ?? .distantFuture) < Date()
-        return VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .topTrailing) {
-                PosterView(urls: item.anime.thumbCandidates, radius: 14, rateKey: RateStore.key(.anime, item.anime.id))
-                if let score = item.anime.score, let v = Double(score), v > 0 {
-                    ScoreBadge(text: score).padding(5)
+    private struct Slot: Identifiable {
+        let id: String
+        let time: String
+        let date: Date?
+        let items: [CalendarItem]
+    }
+
+    /// Серии одного дня по времени выхода: в одно время несколько тайтлов вместе.
+    private func slots(_ items: [CalendarItem]) -> [Slot] {
+        let sorted = items.sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
+        var result: [Slot] = []
+        for item in sorted {
+            let time = item.date.map { Self.timeFormat.string(from: $0) } ?? "—"
+            if let i = result.firstIndex(where: { $0.time == time }) {
+                result[i] = Slot(id: time, time: time, date: result[i].date, items: result[i].items + [item])
+            } else {
+                result.append(Slot(id: time, time: time, date: item.date, items: [item]))
+            }
+        }
+        return result
+    }
+
+    private func hasMine(_ day: CalendarModel.Day) -> Bool {
+        day.items.contains { rates.status(RateStore.key(.anime, $0.anime.id)) != nil }
+    }
+
+    private func slotRow(_ slot: Slot, isNext: Bool) -> some View {
+        let aired = (slot.date ?? .distantFuture) < Date()
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(slot.time)
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(isNext ? Theme.accent : (aired ? Color.secondary : Color.primary))
+                if isNext {
+                    Text("СЛЕДУЮЩАЯ").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.accent)
+                } else if aired {
+                    Text("ВЫШЛА").font(.system(size: 9, weight: .heavy)).foregroundStyle(.green)
                 }
             }
-            Text(item.anime.title)
-                .font(.caption.weight(.semibold))
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 5) {
-                if let n = item.nextEpisode { Text("Эп \(n)").foregroundStyle(.secondary) }
-                if let d = item.date {
-                    if aired {
-                        Label("вышла", systemImage: "checkmark.circle.fill").labelStyle(.titleAndIcon).foregroundStyle(.green)
-                    } else {
-                        Text(Self.timeFormat.string(from: d)).foregroundStyle(Theme.accent).fontWeight(.semibold)
+            .frame(width: 58, alignment: .trailing)
+            .padding(.top, 8)
+            VStack(spacing: 10) {
+                ForEach(slot.items) { item in
+                    NavigationLink {
+                        TitleView(ref: MediaRef(id: item.anime.id, kind: .anime))
+                    } label: {
+                        card(item, aired: aired, isNext: isNext)
+                    }
+                    .buttonStyle(.pressable)
+                }
+            }
+        }
+    }
+
+    private func card(_ item: CalendarItem, aired: Bool, isNext: Bool) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            PosterView(urls: item.anime.thumbCandidates, radius: 14, rateKey: RateStore.key(.anime, item.anime.id))
+                .frame(width: 64)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.anime.title)
+                    .font(.subheadline.weight(.bold))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if let sub = item.anime.subtitleText {
+                    Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                HStack {
+                    if let n = item.nextEpisode {
+                        Text(aired ? "Эп \(n) · вышла" : "Эп \(n)")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(aired ? Color.green : Theme.accent)
+                            .padding(.horizontal, 10).padding(.vertical, 3)
+                            .background((aired ? Color.green : Theme.accent).opacity(0.16), in: Capsule())
+                    }
+                    Spacer(minLength: 4)
+                    if let score = item.anime.score, let v = Double(score), v > 0 {
+                        Label(score, systemImage: "star.fill")
+                            .font(.caption.weight(.heavy))
+                            .foregroundStyle(.yellow)
                     }
                 }
             }
-            .font(.caption2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minHeight: 96)
         }
-        .opacity(aired ? 0.8 : 1)
+        .padding(10)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay { if isNext { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.accent.opacity(0.6), lineWidth: 1.5) } }
+        .opacity(aired ? 0.78 : 1)
     }
 
     @ViewBuilder

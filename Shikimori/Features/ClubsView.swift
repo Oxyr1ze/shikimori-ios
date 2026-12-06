@@ -166,17 +166,24 @@ struct ClubsView: View {
         ScrollView {
             LazyVStack(spacing: 10) {
                 if !model.pinned.isEmpty {
-                    clubsHeader("Избранные")
-                    ForEach(Array(model.pinned.enumerated()), id: \.element.id) { index, club in
-                        NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
-                            .buttonStyle(.plain)
-                            .appearTransition(index)
+                    Text("Избранные").font(.title3.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading)
+                    HScroll {
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(Array(model.pinned.enumerated()), id: \.element.id) { index, club in
+                                NavigationLink { ClubView(club: club) } label: { PinnedClubCard(club: club) }
+                                    .buttonStyle(.pressable)
+                                    .ribbonScrollEffect()
+                                    .appearTransition(index)
+                            }
+                        }
                     }
-                    clubsHeader("Все клубы").padding(.top, 8)
+                    .padding(.horizontal, -20)
+                    .padding(.leading, 20)
+                    Text("Все клубы").font(.title3.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                 }
                 ForEach(Array(model.items.enumerated()), id: \.element.id) { index, club in
                     NavigationLink { ClubView(club: club) } label: { ClubRow(club: club) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                         .appearTransition(index)
                         .onAppear { Task { await model.loadMore(after: club) } }
                 }
@@ -228,6 +235,26 @@ struct ClubLogoView: View {
     }
 }
 
+/// Карточка закреплённого клуба в ленте: крупный логотип и название.
+struct PinnedClubCard: View {
+    let club: Club
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ClubLogoView(club: club, size: 84)
+                .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+            Text(club.name)
+                .font(.subheadline.weight(.bold))
+                .lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 10)
+        .frame(width: 150)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
 struct ClubRow: View {
     let club: Club
 
@@ -252,7 +279,7 @@ struct ClubRow: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .contentShape(Rectangle())
     }
 }
@@ -369,6 +396,7 @@ struct ClubView: View {
     @State private var siteURL: URL?
     @State private var sitePage: ClubPageLink?
     @State private var viewer: ViewerState?
+    @State private var scrollY: CGFloat = 0
     private let previewCount = 12
 
     var body: some View {
@@ -376,9 +404,9 @@ struct ClubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                shortcuts
                 description
                 if let p {
-                    pagesBlock
                     topicsBlock
                     members(p)
                     mediaStrip("Аниме", p.animes, .anime)
@@ -390,10 +418,18 @@ struct ClubView: View {
                 }
             }
             .padding(20)
+            .padding(.top, 40)
             .padding(.bottom, 100)
         }
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top
+        } action: { _, new in
+            scrollY = max(0, new)
+        }
+        .background(alignment: .top) { PosterBackdrop(urls: club.logoURLs, scrollY: scrollY) }
         .background(AppBackground())
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             if let url = club.pageURL {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -415,50 +451,69 @@ struct ClubView: View {
     // MARK: Блоки
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 16) {
-            ClubLogoView(club: club, size: 96)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(club.name)
-                    .font(.title2.weight(.heavy))
-                    .fixedSize(horizontal: false, vertical: true)
-                let chips = [club.isCensored == true ? "18+" : nil,
-                             model.membersCount.map { "\($0.formatted()) участников" },
-                             club.joinText, club.commentText].compactMap { $0 }
-                if !chips.isEmpty {
-                    FlowLayout(spacing: 6) {
-                        ForEach(chips, id: \.self) { c in
-                            Text(c)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(c == "18+" ? Color.red : Theme.accent)
-                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background((c == "18+" ? Color.red : Theme.accent).opacity(0.14), in: Capsule())
-                        }
+        VStack(spacing: 8) {
+            ClubLogoView(club: club, size: 140)
+                .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+                .padding(.bottom, 8)
+            Text(club.name)
+                .font(.system(size: 28, weight: .heavy))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            let chips = [club.isCensored == true ? "18+" : nil,
+                         model.membersCount.map { "\($0.formatted()) участников" },
+                         club.joinText, club.commentText].compactMap { $0 }
+            if !chips.isEmpty {
+                FlowLayout(spacing: 8) {
+                    ForEach(chips, id: \.self) { c in
+                        Text(c)
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(c == "18+" ? Color.red : Color.primary)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(c == "18+" ? Color.red.opacity(0.16) : Color.primary.opacity(0.1), in: Capsule())
                     }
                 }
+                .frame(maxWidth: .infinity)
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity)
     }
 
-    @ViewBuilder private var pagesBlock: some View {
-        if !model.pages.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Страницы клуба").font(.title3.weight(.bold))
-                ForEach(model.pages) { page in
-                    Button { sitePage = page } label: {
-                        HStack {
-                            Text(page.title).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
+    private func shortcutTile(_ title: String, _ icon: String, _ colors: [Color]) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+            Text(title).font(.footnote.weight(.bold)).foregroundStyle(.primary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    /// Быстрые плитки: участники, страницы клуба (меню), картинки.
+    private var shortcuts: some View {
+        HStack(spacing: 10) {
+            NavigationLink { ClubMembersPage(club: club) } label: {
+                shortcutTile("Участники", "person.2.fill", [Color(red: 0.35, green: 0.66, blue: 0.9), Color(red: 0.16, green: 0.24, blue: 0.4)])
             }
+            .buttonStyle(.pressable)
+            if !model.pages.isEmpty {
+                Menu {
+                    ForEach(model.pages) { page in
+                        Button(page.title) { sitePage = page }
+                    }
+                } label: {
+                    shortcutTile("Страницы", "doc.text.fill", [Color(red: 0.69, green: 0.44, blue: 0.88), Color(red: 0.12, green: 0.06, blue: 0.25)])
+                }
+                .buttonStyle(.pressable)
+            }
+            NavigationLink { ClubImagesPage(club: club) } label: {
+                shortcutTile("Картинки", "photo.fill", [Color(red: 0.88, green: 0.69, blue: 0.31), Color(red: 0.29, green: 0.19, blue: 0.09)])
+            }
+            .buttonStyle(.pressable)
         }
     }
 
@@ -480,10 +535,13 @@ struct ClubView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(model.descriptionPreview)
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
                 Button("Читать на сайте") { siteURL = club.pageURL }
-                    .font(.subheadline.weight(.semibold))
+                    .font(.subheadline.weight(.bold))
             }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
     }
 
@@ -790,16 +848,21 @@ struct ClubTopicRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(topic.title).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
                 HStack(spacing: 10) {
-                    if let n = topic.user?.nickname { Label(n, systemImage: "person").lineLimit(1) }
-                    if let c = topic.commentsCount { Label("\(c)", systemImage: "bubble.left") }
-                    if !topic.dateText.isEmpty { Text(topic.dateText) }
+                    if let n = topic.user?.nickname { Text(n).fontWeight(.bold).lineLimit(1) }
+                    if !topic.dateText.isEmpty { Text(topic.dateText).foregroundStyle(.secondary) }
+                    Spacer(minLength: 4)
+                    if let c = topic.commentsCount {
+                        Label("\(c)", systemImage: "bubble.left")
+                            .fontWeight(.bold)
+                            .padding(.horizontal, 9).padding(.vertical, 3)
+                            .background(Color.primary.opacity(0.1), in: Capsule())
+                    }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

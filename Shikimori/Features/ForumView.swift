@@ -345,8 +345,8 @@ struct ForumView: View {
         return HStack(alignment: .top, spacing: 12) {
             let posters = t.posterURLs
             if !posters.isEmpty {
-                PosterView(urls: posters, radius: 10)
-                    .frame(width: 58)
+                PosterView(urls: posters, radius: 14)
+                    .frame(width: 62)
             }
             VStack(alignment: .leading, spacing: 8) {
                 let chips = t.chips
@@ -360,19 +360,25 @@ struct ForumView: View {
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
                 HStack(spacing: 8) {
+                    Color(UIColor.tertiarySystemFill)
+                        .frame(width: 20, height: 20)
+                        .overlay { if let url = t.user?.avatarURL { RemoteImage(urls: [url]) } }
+                        .clipShape(Circle())
                     if let n = t.user?.nickname {
-                        Text(n).font(.caption.weight(.semibold)).lineLimit(1)
+                        Text(n).font(.caption.weight(.bold)).lineLimit(1)
                     }
                     Text(t.dateText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 4)
                     Label("\(t.commentsCount ?? 0)", systemImage: "bubble.left")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 9).padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.1), in: Capsule())
                 }
             }
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .task(id: t.id) {
             if t.isCollection, let id = t.linkedId { await CollectionNames.shared.ensure(id) }
         }
@@ -386,6 +392,7 @@ struct TopicView: View {
     @State private var blocks: [CBlock] = []
     @State private var collection: ParsedCollection?
     @State private var error: String?
+    @State private var scrollY: CGFloat = 0
 
     @ViewBuilder
     private func authorLink<L: View>(_ user: ShikiUser?, @ViewBuilder label: () -> L) -> some View {
@@ -401,31 +408,58 @@ struct TopicView: View {
         let t = full ?? topic
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top, spacing: 14) {
-                    let posters = t.posterURLs
-                    if !posters.isEmpty {
-                        PosterView(urls: posters, radius: 14).frame(width: 86)
+                let posters = t.posterURLs
+                let chips = t.chips
+                if !posters.isEmpty {
+                    VStack(spacing: 10) {
+                        PosterView(urls: posters, radius: 22)
+                            .frame(width: 132)
+                            .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+                            .padding(.bottom, 4)
+                        if !chips.isEmpty {
+                            FlowLayout(spacing: 6) {
+                                ForEach(chips, id: \.self) { c in
+                                    Text(c)
+                                        .font(.footnote.weight(.bold))
+                                        .padding(.horizontal, 12).padding(.vertical, 5)
+                                        .foregroundStyle(Theme.accent)
+                                        .background(Theme.accent.opacity(0.18), in: Capsule())
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        Text(t.title)
+                            .font(.system(size: 24, weight: .heavy))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity)
+                } else {
                     Text(t.title).font(.title2.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
                 }
 
                 authorLink(t.user) {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Color(UIColor.tertiarySystemFill)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 42, height: 42)
                         .overlay { if let url = t.user?.avatarURL { RemoteImage(urls: [url]) } }
                         .clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(t.user?.nickname ?? "—").font(.subheadline.weight(.bold))
+                        Text(t.user?.nickname ?? "—").font(.subheadline.weight(.heavy))
                         Text([t.dateText, t.forum?.name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 0)
+                    if t.user != nil {
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                    }
                 }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
 
-                let chips = t.chips
-                if !chips.isEmpty {
+                if !chips.isEmpty && posters.isEmpty {
                     FlowLayout(spacing: 6) {
                         ForEach(chips, id: \.self) { c in
                             Text(c)
@@ -466,10 +500,20 @@ struct TopicView: View {
                 if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             }
             .padding(20)
+            .padding(.top, t.posterURLs.isEmpty ? 0 : 40)
             .padding(.bottom, 100)
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top
+        } action: { _, new in
+            scrollY = max(0, new)
+        }
+        .background(alignment: .top) {
+            if !t.posterURLs.isEmpty { PosterBackdrop(urls: t.posterURLs, scrollY: scrollY) }
         }
         .background(AppBackground())
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             if let url = t.siteURL {
                 ToolbarItem(placement: .topBarTrailing) {
