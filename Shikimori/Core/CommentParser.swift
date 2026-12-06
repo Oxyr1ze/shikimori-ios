@@ -486,28 +486,40 @@ enum CommentImageSizes {
         guard size.width > 0, size.height > 0 else { return }
         sizes[url.absoluteString] = size
     }
+}
 
-    /// Заранее подгружает картинки комментариев (по очереди), чтобы к моменту прокрутки размеры уже были известны.
-    static func prefetch(_ blocks: [CBlock]) {
-        var urls: [URL] = []
-        func collect(_ list: [CBlock]) {
-            for b in list {
-                switch b.kind {
-                case .image(let url, _): urls.append(url)
-                case .quote(_, let inner): collect(inner)
-                case .spoiler(_, let inner): collect(inner)
-                case .grid(_, let cells): cells.forEach { collect($0) }
-                default: break
-                }
-            }
+/// Результат гонки двух загрузок: возвращает первую удавшуюся картинку (или nil, когда не удались обе).
+final class FirstImage: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: Int
+    private var finished = false
+    private var result: UIImage?
+    private var continuation: CheckedContinuation<UIImage?, Never>?
+
+    init(pending: Int) { self.pending = pending }
+
+    var isDone: Bool { lock.lock(); defer { lock.unlock() }; return finished }
+
+    func report(_ image: UIImage?) {
+        lock.lock()
+        guard !finished else { lock.unlock(); return }
+        pending -= 1
+        if image != nil || pending == 0 {
+            finished = true
+            result = image
+            let c = continuation
+            continuation = nil
+            lock.unlock()
+            c?.resume(returning: image)
+        } else {
+            lock.unlock()
         }
-        collect(blocks)
-        guard !urls.isEmpty else { return }
-        Task(priority: .utility) { @MainActor in
-            for url in urls where get(url) == nil {
-                if Task.isCancelled { return }
-                if let img = await ImageCache.fetch(url, maxPixel: 1400) { set(url, img.size) }
-            }
+    }
+
+    func wait() async -> UIImage? {
+        await withCheckedContinuation { c in
+            lock.lock()
+            if finished { let r = result; lock.unlock(); c.resume(returning: r) } else { continuation = c; lock.unlock() }
         }
     }
 }
@@ -579,8 +591,22 @@ struct CommentImage: View {
         }
         // Кэш на диске, уменьшенная копия, повтор при сбое; если лёгкая картинка не открылась, пробуем оригинал
         .task(id: "\(url.absoluteString)#\(attempt)") {
-            if image == nil { image = await ImageCache.fetch(url, maxPixel: 1400) }
-            if image == nil, let original { image = await ImageCache.fetch(original, maxPixel: 1400) }
+            // лёгкая и полная версии грузятся наперегонки: если лёгкая (через прокси сайта) тормозит, через 4 секунды
+            // начинает грузиться оригинал, и показывается та, что пришла первой. При неудаче одна повторная попытка.
+            for round in 0..<2 where image == nil {
+                if round > 0 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+                if Task.isCancelled { return }
+                let race = FirstImage(pending: original == nil ? 1 : 2)
+                Task { race.report(await ImageCache.fetch(url, maxPixel: 1400)) }
+                if let original {
+                    Task {
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                        if race.isDone { return }
+                        race.report(await ImageCache.fetch(original, maxPixel: 1400))
+                    }
+                }
+                image = await race.wait()
+            }
             if let image { CommentImageSizes.set(url, image.size) }
             failed = image == nil && !Task.isCancelled
         }

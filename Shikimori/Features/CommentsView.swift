@@ -49,7 +49,6 @@ final class CommentsModel: ObservableObject {
             let known = Set(comments.map(\.id))
             let fresh = Array(items.filter { !known.contains($0.id) }.prefix(pageSize))
             for c in fresh { blocks[c.id] = c.makeBlocks() }
-            for c in fresh { CommentImageSizes.prefetch(blocks[c.id] ?? []) }
             comments += fresh
             canLoadMore = items.count > pageSize
             page += 1
