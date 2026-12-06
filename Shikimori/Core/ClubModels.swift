@@ -156,8 +156,8 @@ struct ClubPageLink: Identifiable, Hashable {
 }
 
 extension AuthManager {
-    func club(id: Int) async throws -> Club {
-        try await get("/api/clubs/\(id)")
+    func club(id: Int, timeout: TimeInterval = 25) async throws -> Club {
+        try await get("/api/clubs/\(id)", timeout: timeout)
     }
 
     /// Топики клуба (раздел «Топики»): темы форума, привязанные к клубу.

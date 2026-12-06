@@ -76,6 +76,14 @@ final class ClubsModel: ObservableObject {
 
     @Published private(set) var loaded = false
     private var pinnedStarted = false
+    /// Закреплённые клубы, которые так и не удалось загрузить (показывается кнопка «повторить»).
+    @Published private(set) var pinnedMissing: [Int] = []
+
+    func retryPinned() {
+        pinnedStarted = false
+        pinnedMissing = []
+        startPinned()
+    }
 
     func load(search: String) async {
         generation += 1
@@ -107,9 +115,11 @@ final class ClubsModel: ObservableObject {
                 for id in Self.pinnedIDs {
                     group.addTask {
                         // тяжёлые клубы иногда не отвечают с первого раза: до трёх попыток с паузой
+                        // у самых больших клубов ответ сайта очень тяжёлый: с каждой попыткой ждём дольше
                         for attempt in 0..<3 {
-                            if let club = try? await AuthManager.shared.club(id: id) { return (id, club) }
-                            try? await Task.sleep(nanoseconds: UInt64(attempt + 1) * 1_500_000_000)
+                            let wait: TimeInterval = [25, 60, 90][attempt]
+                            if let club = try? await AuthManager.shared.club(id: id, timeout: wait) { return (id, club) }
+                            try? await Task.sleep(nanoseconds: 1_000_000_000)
                         }
                         return (id, nil)
                     }
@@ -126,6 +136,7 @@ final class ClubsModel: ObservableObject {
             await MainActor.run {
                 guard let self else { return }
                 // сохраняем только полный набор, чтобы неполный результат не закрепился на телефоне
+                self.pinnedMissing = Self.pinnedIDs.filter { found[$0] == nil }
                 if found.count == Self.pinnedIDs.count { DiskCache.save(Self.pinnedIDs.compactMap { found[$0] }, key: "clubs-pinned-v2") }
                 self.pinnedStarted = found.count == Self.pinnedIDs.count
             }
@@ -187,6 +198,15 @@ struct ClubsView: View {
                     }
                     .padding(.horizontal, -20)
                     .padding(.leading, 20)
+                    if !model.pinnedMissing.isEmpty && query.isEmpty {
+                        Button {
+                            model.retryPinned()
+                        } label: {
+                            Label("Не загрузились клубы: \(model.pinnedMissing.map(String.init).joined(separator: ", ")). Повторить", systemImage: "arrow.clockwise")
+                                .font(.footnote.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                    }
                     Text("Все клубы").font(.title3.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                 }
                 ForEach(Array(model.items.enumerated()), id: \.element.id) { index, club in
