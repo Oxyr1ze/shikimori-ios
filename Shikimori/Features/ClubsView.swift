@@ -855,16 +855,21 @@ struct ClubTopicRow: View {
         NavigationLink { TopicView(topic: topic) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(topic.title).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
-                HStack(spacing: 10) {
+                let author = HStack(spacing: 10) {
                     if let n = topic.user?.nickname { Text(n).fontWeight(.bold).lineLimit(1) }
-                    if !topic.dateText.isEmpty { Text(topic.dateText).foregroundStyle(.secondary) }
-                    Spacer(minLength: 4)
-                    if let c = topic.commentsCount {
-                        Label("\(c)", systemImage: "bubble.left")
-                            .fontWeight(.bold)
-                            .lineLimit(1).fixedSize()
-                            .padding(.horizontal, 9).padding(.vertical, 3)
-                            .background(Color.primary.opacity(0.1), in: Capsule())
+                    if !topic.dateText.isEmpty { Text(topic.dateText).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                let count = Label("\(topic.commentsCount ?? 0)", systemImage: "bubble.left")
+                    .fontWeight(.bold)
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, 9).padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.1), in: Capsule())
+                // если число не помещается рядом с автором, оно целиком уходит на свою строку справа
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { author.fixedSize(); Spacer(minLength: 4); if topic.commentsCount != nil { count } }
+                    VStack(alignment: .leading, spacing: 6) {
+                        author
+                        if topic.commentsCount != nil { count.frame(maxWidth: .infinity, alignment: .trailing) }
                     }
                 }
                 .font(.caption)

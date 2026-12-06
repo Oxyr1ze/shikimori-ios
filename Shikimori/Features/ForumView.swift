@@ -359,7 +359,7 @@ struct ForumView: View {
                     .font(.headline)
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
-                HStack(spacing: 8) {
+                let author = HStack(spacing: 8) {
                     Color(UIColor.tertiarySystemFill)
                         .frame(width: 20, height: 20)
                         .overlay { if let url = t.user?.avatarURL { RemoteImage(urls: [url]) } }
@@ -368,12 +368,19 @@ struct ForumView: View {
                         Text(n).font(.caption.weight(.bold)).lineLimit(1)
                     }
                     Text(t.dateText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Label("\(t.commentsCount ?? 0)", systemImage: "bubble.left")
-                        .font(.caption.weight(.bold))
-                        .lineLimit(1).fixedSize()
-                        .padding(.horizontal, 9).padding(.vertical, 3)
-                        .background(Color.primary.opacity(0.1), in: Capsule())
+                }
+                let count = Label("\(t.commentsCount ?? 0)", systemImage: "bubble.left")
+                    .font(.caption.weight(.bold))
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, 9).padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.1), in: Capsule())
+                // если число не помещается рядом с автором, оно целиком уходит на свою строку справа
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { author.fixedSize(); Spacer(minLength: 4); count }
+                    VStack(alignment: .leading, spacing: 6) {
+                        author
+                        count.frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
             }
         }
