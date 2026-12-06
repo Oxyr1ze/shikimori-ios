@@ -36,9 +36,9 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Тема").font(.subheadline.weight(.bold))
                             HStack(spacing: 10) {
-                                themeTile(0, "Как в системе", left: .light, right: .dark)
-                                themeTile(1, "Светлая", left: .light, right: .light)
-                                themeTile(2, "Тёмная", left: .dark, right: .dark)
+                                themeTile(0, "Как в системе")
+                                themeTile(1, "Светлая")
+                                themeTile(2, "Тёмная")
                             }
                         }
                         Divider()
@@ -137,7 +137,8 @@ struct SettingsView: View {
         .navigationTitle("Настройки")
         .navigationBarTitleDisplayMode(.inline)
         .task { await refreshSize() }
-        .confirmationDialog("Очистить кэш картинок?", isPresented: $confirmClear, titleVisibility: .visible) {
+        .alert("Очистить кэш картинок?", isPresented: $confirmClear) {
+            Button("Отмена", role: .cancel) {}
             Button("Очистить", role: .destructive) {
                 Task {
                     await Task.detached(priority: .utility) { ImageCache.clearDisk() }.value
@@ -145,6 +146,8 @@ struct SettingsView: View {
                     await refreshSize()
                 }
             }
+        } message: {
+            Text("Картинки скачаются заново, когда понадобятся. Списки и профиль не удаляются.")
         }
     }
 
@@ -157,28 +160,49 @@ struct SettingsView: View {
 
     private enum Tone { case light, dark }
 
-    private func themeTile(_ value: Int, _ title: String, left: Tone, right: Tone) -> some View {
-        let selected = theme == value
-        func half(_ tone: Tone) -> some View {
-            let bg = tone == .light ? Color(red: 0.96, green: 0.96, blue: 0.97) : Color(red: 0.08, green: 0.09, blue: 0.11)
-            let line = tone == .light ? Color(red: 0.78, green: 0.8, blue: 0.84) : Color(red: 0.23, green: 0.25, blue: 0.3)
-            return VStack(alignment: .leading, spacing: 5) {
-                Capsule().fill(line).frame(height: 6)
-                Capsule().fill(line).frame(width: 18, height: 6)
-                Spacer(minLength: 0)
+    /// Мини-экран приложения в светлой или тёмной теме (шапка, строка-карточка и две плитки).
+    private func miniScreen(_ tone: Tone) -> some View {
+        let bg = tone == .light ? Color(red: 0.95, green: 0.95, blue: 0.97) : Color(red: 0.06, green: 0.07, blue: 0.09)
+        let card = tone == .light ? Color.white : Color(red: 0.14, green: 0.15, blue: 0.18)
+        let line = tone == .light ? Color(red: 0.75, green: 0.77, blue: 0.82) : Color(red: 0.32, green: 0.35, blue: 0.42)
+        return VStack(alignment: .leading, spacing: 6) {
+            Capsule().fill(line).frame(width: 26, height: 5)
+            RoundedRectangle(cornerRadius: 5, style: .continuous).fill(card).frame(height: 14)
+            HStack(spacing: 5) {
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(card)
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(card)
             }
-            .padding(.horizontal, 5).padding(.top, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(bg)
+            .frame(height: 26)
+            Capsule().fill(Theme.accent).frame(width: 18, height: 5)
+            Spacer(minLength: 0)
         }
+        .padding(8)
+        .frame(width: 64, height: 84, alignment: .topLeading)
+        .background(bg)
+    }
+
+    private func themePreview(_ value: Int) -> some View {
+        ZStack {
+            switch value {
+            case 1: miniScreen(.light)
+            case 2: miniScreen(.dark)
+            default:
+                miniScreen(.dark)
+                miniScreen(.light).mask(DiagonalHalf())
+            }
+        }
+        .frame(width: 64, height: 84)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(0.2), lineWidth: 1))
+    }
+
+    private func themeTile(_ value: Int, _ title: String) -> some View {
+        let selected = theme == value
         return Button {
             withAnimation(.smooth(duration: 0.25)) { theme = value }
         } label: {
             VStack(spacing: 8) {
-                HStack(spacing: 0) { half(left); half(right) }
-                    .frame(width: 56, height: 76)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.primary.opacity(0.18), lineWidth: 1))
+                themePreview(value)
                 Text(title).font(.caption.weight(.bold)).foregroundStyle(.primary).multilineTextAlignment(.center)
             }
             .padding(.vertical, 10)
@@ -257,6 +281,18 @@ struct SettingsView: View {
 
 
 /// Служебный экран: показывает, что отвечает сайт (для разработчика). Отчёт можно скопировать или отправить.
+/// Верхний левый треугольник (по диагонали): половина «светлой» картинки в превью «как в системе».
+private struct DiagonalHalf: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
 struct ImageDiagnosticsView: View {
     @State private var text = "Нажмите кнопку ниже."
     @State private var running = false
