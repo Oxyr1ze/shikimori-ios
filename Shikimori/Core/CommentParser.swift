@@ -489,13 +489,9 @@ struct CommentImage: View {
         Group {
             if let image {
                 Image(uiImage: image)
-                    .resizable()
-                    // рамка ровно по размеру картинки (а не по лимиту высоты), поэтому скругляются настоящие края;
-                    // все картинки прижаты влево и выглядят одинаково
-                    .aspectRatio(image.size, contentMode: .fit)
+                    .resizable().scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: 420)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onTapGesture { open = true }
             } else if failed {
