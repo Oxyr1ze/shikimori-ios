@@ -186,8 +186,9 @@ struct ScreenshotsPage: View {
                     } label: {
                         Color(UIColor.tertiarySystemFill)
                             .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                            .overlay { RemoteImage(urls: [shot.previewURL, shot.originalURL].compactMap { $0 }) }
+                            .overlay { RemoteImage(urls: [shot.previewURL, shot.originalURL].compactMap { $0 }).allowsHitTesting(false) }
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .appearTransition(i)

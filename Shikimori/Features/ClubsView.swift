@@ -627,8 +627,9 @@ struct ClubView: View {
                             Button { viewer = ViewerState(images: all, index: i) } label: {
                                 Color(UIColor.tertiarySystemFill)
                                     .frame(width: 170, height: 96)
-                                    .overlay { RemoteImage(urls: img.thumbURLs) }
+                                    .overlay { RemoteImage(urls: img.thumbURLs).allowsHitTesting(false) }
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -804,8 +805,9 @@ struct ClubImagesPage: View {
                     Button { viewer = ViewerState(images: all, index: i) } label: {
                         Color(UIColor.tertiarySystemFill)
                             .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                            .overlay { RemoteImage(urls: img.thumbURLs) }
+                            .overlay { RemoteImage(urls: img.thumbURLs).allowsHitTesting(false) }
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .appearTransition(i)

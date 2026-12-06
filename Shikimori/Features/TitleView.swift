@@ -932,8 +932,9 @@ struct TitleView: View {
                             } label: {
                                 Color(UIColor.tertiarySystemFill)
                                     .frame(width: 170, height: 96)
-                                    .overlay { RemoteImage(urls: [shot.previewURL, shot.originalURL].compactMap { $0 }) }
+                                    .overlay { RemoteImage(urls: [shot.previewURL, shot.originalURL].compactMap { $0 }).allowsHitTesting(false) }
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
