@@ -42,7 +42,7 @@ struct NotificationSettingsView: View {
             .padding(.bottom, 100)
         }
         .background(AppBackground())
-        .navigationTitle("Уведомления")
+        .navigationTitle("Напоминания")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await notif.refreshPermission()
@@ -57,32 +57,32 @@ struct NotificationSettingsView: View {
     // MARK: Блоки
 
     private var headerCard: some View {
-        VStack(spacing: 14) {
-            ZStack {
-                Circle().fill(Theme.accent.opacity(0.16)).frame(width: 76, height: 76)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
                 Image(systemName: notif.enabled ? "bell.badge.fill" : "bell.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(Theme.accent)
-                    .symbolRenderingMode(.hierarchical)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(LinearGradient(colors: [Color(red: 1, green: 0.48, blue: 0.42), Color(red: 0.75, green: 0.22, blue: 0.17)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                Text("Напоминания о сериях")
+                    .font(.title3.weight(.heavy))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Toggle("", isOn: Binding(
+                    get: { notif.enabled },
+                    set: { on in Task { _ = await notif.setEnabled(on) } }
+                ))
+                .labelsHidden()
+                .tint(.green)
             }
-            Text("Напоминания о сериях")
-                .font(.title3.weight(.bold))
             Text("Когда выйдет новая серия тайтла из вашего списка, на телефон придёт уведомление.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Toggle(isOn: Binding(
-                get: { notif.enabled },
-                set: { on in Task { _ = await notif.setEnabled(on) } }
-            )) {
-                Text("Включить").font(.body.weight(.semibold))
-            }
-            .tint(Theme.accent)
-            .padding(.top, 4)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     private var deniedCard: some View {
@@ -106,29 +106,26 @@ struct NotificationSettingsView: View {
     }
 
     private var listsCard: some View {
-        card(title: "Из каких списков") {
-            VStack(spacing: 0) {
-                ForEach(Array(Self.statusOptions.enumerated()), id: \.element) { idx, raw in
-                    if idx > 0 { Divider().padding(.leading, 44) }
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Из каких списков")
+            FlowLayout(spacing: 8) {
+                ForEach(Self.statusOptions, id: \.self) { raw in
+                    let on = notif.statuses.contains(raw)
                     Button {
                         toggle(raw)
                     } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: rateGlyph(raw))
-                                .font(.footnote.weight(.bold))
-                                .frame(width: 28, height: 28)
-                                .background(Theme.accent.opacity(0.14), in: Circle())
-                                .foregroundStyle(Theme.accent)
-                            Text(RateStatus.title(for: raw)).foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: notif.statuses.contains(raw) ? "checkmark.circle.fill" : "circle")
-                                .font(.title3)
-                                .foregroundStyle(notif.statuses.contains(raw) ? Theme.accent : Color.secondary.opacity(0.5))
+                        HStack(spacing: 8) {
+                            Image(systemName: on ? "checkmark" : "plus")
+                                .font(.system(size: 13, weight: .heavy))
+                            Text(RateStatus.title(for: raw)).font(.subheadline.weight(.bold))
                         }
-                        .padding(.vertical, 10)
-                        .contentShape(Rectangle())
+                        .foregroundStyle(on ? Theme.accent : Color.secondary)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(on ? Theme.accent.opacity(0.2) : Color.primary.opacity(0.06), in: Capsule())
+                        .overlay(Capsule().stroke(on ? Theme.accent : Color.primary.opacity(0.1), lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
+                    .sensoryFeedback(.selection, trigger: on)
                 }
             }
         }
@@ -211,18 +208,22 @@ struct NotificationSettingsView: View {
 
     // MARK: Детали
 
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(.secondary)
+            .textCase(.uppercase)
+            .padding(.horizontal, 4)
+    }
+
     private func card<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
-                .padding(.horizontal, 4)
+            sectionTitle(title)
             content()
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
     }
 
