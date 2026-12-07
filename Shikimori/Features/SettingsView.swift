@@ -64,8 +64,6 @@ struct SettingsView: View {
                             Text("Ромадзи").tag(1)
                         }
                         .pickerStyle(.segmented)
-                        Text("Ромадзи: название латиницей, как оно записано на сайте (например, Shingeki no Kyojin). Если у тайтла нет нужного названия, показывается другое. Изменение применяется при следующей загрузке экрана.")
-                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
 
@@ -107,8 +105,6 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Toggle("Скрывать 18+", isOn: $hideAdult)
                             .font(.body.weight(.semibold))
-                        Text("Прячет хентай и яой/юри в каталоге, убирает «Rx» из фильтра рейтинга и скрывает клубы 18+. Применяется при следующей загрузке списков.")
-                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
 
