@@ -1,0 +1,234 @@
+import SwiftUI
+import WidgetKit
+import UIKit
+
+// MARK: - Данные
+
+/// Общая «группа» приложения и виджета. С бесплатным сертификатом она может быть недоступна:
+/// тогда виджет не видит ваши списки и показывает общий календарь сайта.
+enum WidgetShared {
+    static let group = "group.app.panda1248.maroon8441"
+    static let idsKey = "widget.anime.ids"
+}
+
+private struct CalImage: Decodable { var preview: String?; var original: String? }
+private struct CalAnime: Decodable {
+    var id: Int
+    var name: String
+    var russian: String?
+    var image: CalImage?
+}
+private struct CalItem: Decodable {
+    var nextEpisode: Int?
+    var nextEpisodeAt: String?
+    var anime: CalAnime
+}
+
+struct EpisodeInfo: Identifiable {
+    var id: String
+    var title: String
+    var episode: Int
+    var date: Date
+    var poster: UIImage?
+}
+
+struct EpisodesEntry: TimelineEntry {
+    var date: Date
+    var items: [EpisodeInfo]
+    var personal: Bool
+    var failed: Bool
+}
+
+// MARK: - Загрузка
+
+private enum Loader {
+    static let host = "https://shikimori.io"
+
+    static func request(_ url: URL) -> URLRequest {
+        var r = URLRequest(url: url, timeoutInterval: 20)
+        r.setValue("ShikiApp", forHTTPHeaderField: "User-Agent")
+        return r
+    }
+
+    static func parse(_ s: String?) -> Date? {
+        guard let s else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+    }
+
+    static func poster(_ path: String?) async -> UIImage? {
+        guard let path else { return nil }
+        let s = path.hasPrefix("http") ? path : host + path
+        guard let url = URL(string: s),
+              let (data, _) = try? await URLSession.shared.data(for: request(url)),
+              let img = UIImage(data: data) else { return nil }
+        return img.preparingThumbnail(of: CGSize(width: 180, height: 260)) ?? img
+    }
+
+    static func load() async -> EpisodesEntry {
+        let now = Date()
+        guard let url = URL(string: host + "/api/calendar"),
+              let (data, _) = try? await URLSession.shared.data(for: request(url)) else {
+            return EpisodesEntry(date: now, items: [], personal: false, failed: true)
+        }
+        let dec = JSONDecoder()
+        dec.keyDecodingStrategy = .convertFromSnakeCase
+        guard let all = try? dec.decode([CalItem].self, from: data) else {
+            return EpisodesEntry(date: now, items: [], personal: false, failed: true)
+        }
+        let ids = Set((UserDefaults(suiteName: WidgetShared.group)?.array(forKey: WidgetShared.idsKey) as? [Int]) ?? [])
+        let upcoming = all.compactMap { item -> (CalItem, Date)? in
+            guard let d = parse(item.nextEpisodeAt), d > now.addingTimeInterval(-1800) else { return nil }
+            return (item, d)
+        }.sorted { $0.1 < $1.1 }
+        let mine = upcoming.filter { ids.contains($0.0.anime.id) }
+        let personal = !mine.isEmpty
+        let chosen = Array((personal ? mine : upcoming).prefix(4))
+
+        var items: [EpisodeInfo] = []
+        for (item, d) in chosen {
+            let t = (item.anime.russian?.isEmpty == false ? item.anime.russian : nil) ?? item.anime.name
+            let img = await poster(item.anime.image?.preview ?? item.anime.image?.original)
+            items.append(EpisodeInfo(id: "\(item.anime.id)-\(item.nextEpisode ?? 0)", title: t,
+                                     episode: item.nextEpisode ?? 0, date: d, poster: img))
+        }
+        return EpisodesEntry(date: now, items: items, personal: personal, failed: false)
+    }
+}
+
+// MARK: - Provider
+
+struct EpisodesProvider: TimelineProvider {
+    func placeholder(in context: Context) -> EpisodesEntry {
+        EpisodesEntry(date: .now, items: [
+            EpisodeInfo(id: "1", title: "Название тайтла", episode: 5, date: .now.addingTimeInterval(3600), poster: nil),
+            EpisodeInfo(id: "2", title: "Ещё один тайтл", episode: 12, date: .now.addingTimeInterval(7200), poster: nil),
+            EpisodeInfo(id: "3", title: "Третий тайтл", episode: 3, date: .now.addingTimeInterval(10800), poster: nil)
+        ], personal: true, failed: false)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (EpisodesEntry) -> Void) {
+        if context.isPreview { completion(placeholder(in: context)); return }
+        Task { completion(await Loader.load()) }
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<EpisodesEntry>) -> Void) {
+        Task {
+            let entry = await Loader.load()
+            completion(Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(30 * 60))))
+        }
+    }
+}
+
+// MARK: - Вид
+
+private func dayWord(_ d: Date) -> String {
+    let cal = Calendar.current
+    if cal.isDateInToday(d) { return "сегодня" }
+    if cal.isDateInTomorrow(d) { return "завтра" }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "ru_RU")
+    f.dateFormat = "E, d MMM"
+    return f.string(from: d)
+}
+
+private struct Poster: View {
+    var image: UIImage?
+    var width: CGFloat
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Rectangle().fill(.quaternary).overlay(Image(systemName: "film").foregroundStyle(.secondary))
+            }
+        }
+        .frame(width: width, height: width * 1.45)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+private struct EpisodeRow: View {
+    var item: EpisodeInfo
+    var body: some View {
+        HStack(spacing: 10) {
+            Poster(image: item.poster, width: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).font(.footnote.weight(.bold)).lineLimit(2)
+                Text("Серия \(item.episode)").font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(item.date, style: .time).font(.footnote.weight(.bold)).foregroundStyle(.blue)
+                Text(dayWord(item.date)).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct EpisodesView: View {
+    @Environment(\.widgetFamily) private var family
+    var entry: EpisodesEntry
+
+    private var header: String { entry.personal ? "Ваши серии" : "Ближайшие серии" }
+
+    var body: some View {
+        Group {
+            if entry.items.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: entry.failed ? "wifi.slash" : "calendar")
+                        .font(.title2).foregroundStyle(.secondary)
+                    Text(entry.failed ? "Нет данных" : "Скоро серий нет")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                }
+            } else if family == .systemSmall {
+                small
+            } else {
+                list(count: family == .systemLarge ? 4 : 2)
+            }
+        }
+    }
+
+    private var small: some View {
+        let item = entry.items[0]
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(header).font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 8) {
+                Poster(image: item.poster, width: 46)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title).font(.footnote.weight(.bold)).lineLimit(4)
+                    Text("Серия \(item.episode)").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            HStack {
+                Text(item.date, style: .time).font(.callout.weight(.heavy)).foregroundStyle(.blue)
+                Text(dayWord(item.date)).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func list(count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(header).font(.caption.weight(.bold)).foregroundStyle(.secondary)
+            ForEach(entry.items.prefix(count)) { EpisodeRow(item: $0) }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+@main
+struct ShikimoriWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "EpisodesWidget", provider: EpisodesProvider()) { entry in
+            EpisodesView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Ближайшие серии")
+        .description("Когда выйдут новые серии аниме.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}

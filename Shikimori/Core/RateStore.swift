@@ -20,7 +20,10 @@ final class RateStore: ObservableObject {
 
     private var cacheKey: String { DiskCache.userKey("rate-statuses") }
 
-    private func persist() { DiskCache.save(statuses, key: cacheKey) }
+    private func persist() {
+        DiskCache.save(statuses, key: cacheKey)
+        WidgetSync.push(statuses)
+    }
 
     func restore() {
         if let saved = DiskCache.load([String: String].self, key: cacheKey) { statuses = saved }

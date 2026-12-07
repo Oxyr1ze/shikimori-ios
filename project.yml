@@ -6,13 +6,15 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.26.2"
+    MARKETING_VERSION: "0.27.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Shikimori:
     type: application
     platform: iOS
     sources: [Shikimori]
+    dependencies:
+      - target: ShikimoriWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.panda1248.maroon8441
@@ -27,3 +29,27 @@ targets:
         DEAD_CODE_STRIPPING: YES
         SWIFT_COMPILATION_MODE: wholemodule
         COMPILER_INDEX_STORE_ENABLE: NO
+  ShikimoriWidget:
+    type: app-extension
+    platform: iOS
+    sources: [ShikimoriWidget]
+    info:
+      path: ShikimoriWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Серии
+        CFBundleName: ShikimoriWidget
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundlePackageType: $(PRODUCT_BUNDLE_PACKAGE_TYPE)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.panda1248.maroon8441.widget
+        PRODUCT_NAME: ShikimoriWidget
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_COMPILATION_MODE: wholemodule
+        COMPILER_INDEX_STORE_ENABLE: NO
+        SKIP_INSTALL: YES
