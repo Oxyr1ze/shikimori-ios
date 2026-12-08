@@ -1,6 +1,6 @@
 import Foundation
 
-/// Запасные картинки: если на Shikimori постера нет, ищем его на MyAnimeList (через бесплатный Jikan).
+/// Запасные картинки: если на Shikimori постера нет, ищем его на AniList, Kitsu и MyAnimeList.
 /// Номера на Shikimori и MyAnimeList совпадают, поэтому достаточно номера и вида.
 /// Внутри приложения такой запасной адрес выглядит как shikifb://anime/123.
 enum ExternalImages {
@@ -151,16 +151,8 @@ enum ExternalImages {
                     return s.contains("cdn.myanimelist.net/images") ? s : nil
                 })
             }
-            // Jikan убран: по полной проверке с телефона пользователя он не отвечает (10 секунд ожидания впустую)
             return list
         }
 
-        private nonisolated func jikanImage(_ data: Data) -> String? {
-            guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let d = root["data"] as? [String: Any],
-                  let images = d["images"] as? [String: Any],
-                  let jpg = images["jpg"] as? [String: Any] else { return nil }
-            return (jpg["large_image_url"] as? String) ?? (jpg["image_url"] as? String)
-        }
     }
 }

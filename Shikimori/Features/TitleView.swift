@@ -680,17 +680,6 @@ struct TitleView: View {
 
     // MARK: Вкладка «Инфо»
 
-    private func nextEpisodeText(_ iso: String) -> String? {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let g = ISO8601DateFormatter()
-        guard let date = f.date(from: iso) ?? g.date(from: iso) else { return nil }
-        let out = DateFormatter()
-        out.locale = Locale(identifier: "ru_RU")
-        out.dateFormat = "d MMMM yyyy, HH:mm"
-        return out.string(from: date)
-    }
-
     /// Крупная плитка факта (студия, первоисточник).
     private func factTile(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1235,52 +1224,6 @@ struct TitleView: View {
     }
 }
 
-
-/// Блок с названиями-«таблетками»: показывается несколько, остальные по кнопке «Ещё».
-struct ExpandableChipsCard: View {
-    let label: String
-    let names: [String]
-    var limit = 6
-    @State private var open = false
-
-    var body: some View {
-        if !names.isEmpty {
-            let shown = open ? names : Array(names.prefix(limit))
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(label).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(names.count)").font(.caption).foregroundStyle(.secondary)
-                }
-                FlowLayout(spacing: 6) {
-                    ForEach(Array(shown.enumerated()), id: \.offset) { _, n in
-                        Text(n)
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(Color(UIColor.tertiarySystemFill), in: Capsule())
-                    }
-                    if names.count > limit {
-                        Button {
-                            withAppAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
-                        } label: {
-                            Text(open ? "Свернуть" : "Ещё \(names.count - limit)")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.accent)
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 6)
-                                .background(Theme.accent.opacity(0.14), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-}
 
 /// Подпись с тёплой иконкой слева.
 private struct WarmIconLabel: LabelStyle {

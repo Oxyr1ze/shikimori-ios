@@ -10,7 +10,6 @@ final class UserModel: ObservableObject {
     @Published var history: [HistoryItem] = []
     @Published var aboutBlocks: [CBlock] = []
     @Published var comments: [Comment] = []
-    @Published var commentBlocks: [Int: [CBlock]] = [:]
     @Published var loaded = false
 
     init(user: ShikiUser) { self.user = user }

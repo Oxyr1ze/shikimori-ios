@@ -530,12 +530,12 @@ final class AuthManager: ObservableObject {
 
     /// Постеры тайтлов (GraphQL animes / mangas; у них ids это строка «1,2,3»).
     func fetchPosters(ids: [Int], kind: MediaKind) async -> [Int: PosterURLs] {
-        await fetchPosterBatch(ids: ids, field: kind == .anime ? "animes" : "mangas", idsAsList: false)
+        await fetchPosterBatch(ids: ids, field: kind == .anime ? "animes" : "mangas")
     }
 
     /// Настоящие картинки персонажей и людей (GraphQL characters / people). Проверено диагностикой на живом сайте: ids принимает строку «1,2,3», список [1, 2, 3] сайт отклоняет.
     func fetchPersonPosters(ids: [Int], field: String) async -> [Int: PosterURLs] {
-        await fetchPosterBatch(ids: ids, field: field, idsAsList: false)
+        await fetchPosterBatch(ids: ids, field: field)
     }
 
     private var batchIDs: [String: Set<Int>] = [:]
@@ -554,7 +554,7 @@ final class AuthManager: ObservableObject {
                 let ids = Array(batchIDs[field] ?? [])
                 batchIDs[field] = nil
                 batchTasks[field] = nil
-                return await fetchPosterBatch(ids: ids, field: field, idsAsList: false)
+                return await fetchPosterBatch(ids: ids, field: field)
             }
             batchTasks[field] = task
         }
@@ -565,7 +565,7 @@ final class AuthManager: ObservableObject {
     private var posterMisses = Set<String>()
 
     /// Единая загрузка постеров с сайта: кэш на телефоне, пачки по 50, при сбое повтор.
-    private func fetchPosterBatch(ids: [Int], field: String, idsAsList: Bool) async -> [Int: PosterURLs] {
+    private func fetchPosterBatch(ids: [Int], field: String) async -> [Int: PosterURLs] {
         var result: [Int: PosterURLs] = [:]
         var missing: [Int] = []
         var seen = Set<Int>()
@@ -582,7 +582,7 @@ final class AuthManager: ObservableObject {
             while start < todo.count {
                 let chunk = Array(todo[start..<min(start + size, todo.count)])
                 start += size
-                let (rows, answered) = await requestPosters(ids: chunk, field: field, idsAsList: idsAsList)
+                let (rows, answered) = await requestPosters(ids: chunk, field: field)
                 for (id, urls) in rows {
                     posterStore["\(field)-\(id)"] = PosterEntry(urls: urls, at: Date().timeIntervalSince1970)
                     result[id] = urls
@@ -602,10 +602,8 @@ final class AuthManager: ObservableObject {
     }
 
     /// Один запрос к GraphQL (до трёх попыток). answered: сайт ответил (пусть и без картинок).
-    private func requestPosters(ids: [Int], field: String, idsAsList: Bool) async -> (rows: [Int: PosterURLs], answered: Bool) {
-        let argument = idsAsList
-            ? "[" + ids.map(String.init).joined(separator: ", ") + "]"
-            : "\"" + ids.map(String.init).joined(separator: ",") + "\""
+    private func requestPosters(ids: [Int], field: String) async -> (rows: [Int: PosterURLs], answered: Bool) {
+        let argument = "\"" + ids.map(String.init).joined(separator: ",") + "\""
         let query = "{ \(field)(ids: \(argument), limit: \(max(ids.count, 1))) { id poster { originalUrl mainUrl previewUrl } } }"
         var raw: Data?
         for attempt in 0..<3 {

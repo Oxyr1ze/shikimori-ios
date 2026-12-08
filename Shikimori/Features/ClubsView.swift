@@ -224,15 +224,6 @@ struct ClubsView: View {
     }
 }
 
-private func clubsHeader(_ title: String) -> some View {
-    Text(title)
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .textCase(.uppercase)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 4)
-}
-
 struct ClubLogoView: View {
     let club: Club
     var size: CGFloat = 56

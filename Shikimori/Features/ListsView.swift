@@ -14,18 +14,6 @@ enum ListSort: String, CaseIterable, Identifiable {
         case .progress: return "По прогрессу"
         }
     }
-    /// Короткая подпись для кнопки сортировки над списком.
-    var shortTitle: String {
-        switch self {
-        case .site: return "Как на сайте"
-        case .added: return "Добавлено"
-        case .updated: return "Обновлено"
-        case .name: return "Название"
-        case .myScore: return "Моя оценка"
-        case .siteScore: return "Рейтинг"
-        case .progress: return "Прогресс"
-        }
-    }
 }
 
 @MainActor

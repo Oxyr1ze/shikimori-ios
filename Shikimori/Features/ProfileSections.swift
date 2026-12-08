@@ -154,44 +154,6 @@ private struct FavouritePage: View {
 
 // MARK: - Друзья
 
-struct FriendsSection: View {
-    let friends: [ShikiUser]
-
-    var body: some View {
-        if !friends.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                NavigationLink { FriendsPage(friends: friends) } label: {
-                    HStack(spacing: 6) {
-                        Text("Друзья (\(friends.count))").font(.title3.weight(.bold))
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                HScroll {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(friends.prefix(12), id: \.id) { f in
-                            NavigationLink { UserView(user: f) } label: {
-                                VStack(spacing: 8) {
-                                    avatar(f, 64)
-                                    Text(f.nickname).font(.caption.weight(.semibold)).lineLimit(1).frame(width: 80)
-                                }
-                                .padding(.vertical, 12)
-                                .padding(.horizontal, 6)
-                                .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
 private func avatar(_ u: ShikiUser, _ size: CGFloat) -> some View {
     Color(UIColor.tertiarySystemFill)
         .frame(width: size, height: size)
@@ -249,45 +211,6 @@ struct FriendsList: View {
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
         }
-    }
-}
-
-private struct FriendsPage: View {
-    let friends: [ShikiUser]
-    @State private var search = ""
-
-    private var shown: [ShikiUser] {
-        let q = search.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? friends : friends.filter { $0.nickname.localizedCaseInsensitiveContains(q) }
-    }
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 10) {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { index, f in
-                    NavigationLink { UserView(user: f) } label: {
-                        HStack(spacing: 14) {
-                            avatar(f, 48)
-                            Text(f.nickname).font(.body.weight(.semibold))
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
-                        }
-                        .padding(12)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .appearTransition(index)
-                }
-                if shown.isEmpty {
-                    ContentUnavailableView("Никого не найдено", systemImage: "magnifyingglass").padding(.top, 30)
-                }
-            }
-            .padding(20)
-        }
-        .background(AppBackground())
-        .navigationTitle("Друзья (\(friends.count))")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, prompt: "Поиск среди друзей")
     }
 }
 

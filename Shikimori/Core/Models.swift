@@ -206,9 +206,6 @@ struct Role: Codable, Identifiable, Hashable {
     var isMain: Bool {
         (roles ?? []).contains("Main") || (rolesRussian ?? []).contains("Main")
     }
-    var isSupporting: Bool {
-        (roles ?? []).contains("Supporting") || (rolesRussian ?? []).contains("Supporting")
-    }
     /// Подписи для создателя: роли по-русски, самые важные первыми.
     var staffRolesText: String {
         let eng = roles ?? []
@@ -367,17 +364,6 @@ struct MediaDetail: Codable, Identifiable {
     var scoreText: String? {
         guard let s = score, let v = Double(s), v > 0 else { return nil }
         return String(format: "%.2f", v)
-    }
-    /// Описание на Shikimori хранится с разметкой вида [character=1]Имя[/character]: убираем теги.
-    var infoLines: [(String, String)] {
-        var r: [(String, String)] = []
-        if let k = kind, !k.isEmpty { r.append(("Тип", kindTitle(k))) }
-        if let n = studios?.compactMap(\.name), !n.isEmpty { r.append(("Студия", n.joined(separator: ", "))) }
-        if let d = duration, d > 0 { r.append(("Длительность", "\(d) мин.")) }
-        if let a = airedOn, !a.isEmpty { r.append(("Выход", ruDate(a))) }
-        if let a = releasedOn, !a.isEmpty { r.append(("Завершён", ruDate(a))) }
-        if let g = rating, !g.isEmpty, g != "none" { r.append(("Возраст", g.uppercased().replacingOccurrences(of: "_", with: "-"))) }
-        return r
     }
     var plainDescription: String? {
         guard let d = description, !d.isEmpty else { return nil }
@@ -866,7 +852,6 @@ struct FranchiseNode: Codable, Identifiable, Hashable {
 
 struct FranchiseResponse: Codable {
     var nodes: [FranchiseNode]?
-    var currentId: Int?
 }
 
 extension AuthManager {

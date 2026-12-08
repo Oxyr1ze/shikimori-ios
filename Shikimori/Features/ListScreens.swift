@@ -40,8 +40,6 @@ extension Array where Element == Role {
     }
 }
 
-private let twoColumns = [GridItem(.adaptive(minimum: 150), spacing: 10)]
-
 /// Экран «Персонажи»: главные и второстепенные герои.
 struct TitleCharactersScreen: View {
     let roles: [Role]
