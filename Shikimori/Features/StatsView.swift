@@ -100,7 +100,7 @@ struct StatsView: View {
                             .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
 
-                    if kind == .anime, let userID { GenreStatsCard(userID: userID) }
+                    if let userID { GenreStatsCard(userID: userID, manga: kind != .anime).id(kind) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -27,11 +27,14 @@ final class GenreStatsModel: ObservableObject {
     @Published var counted = 0
 
     private var started = false
+    /// false: аниме, true: манга и ранобэ
+    let manga: Bool
+    init(manga: Bool = false) { self.manga = manga }
 
     func load(userID: Int) async {
         guard !started else { return }
         started = true
-        let cacheKey = DiskCache.userKey("genre-stats-\(userID)")
+        let cacheKey = DiskCache.userKey("genre-stats-\(manga ? "manga-" : "")\(userID)")
         if let c = DiskCache.load([GenreStat].self, key: cacheKey), !c.isEmpty {
             stats = c
             phase = .ready
@@ -43,14 +46,14 @@ final class GenreStatsModel: ObservableObject {
         var seen = Set<Int>()
         for page in 1...40 {
             let q = [URLQueryItem(name: "limit", value: "500"), URLQueryItem(name: "page", value: String(page))]
-            guard let list: [RateEntry] = try? await AuthManager.shared.get("/api/users/\(userID)/anime_rates", query: q) else {
+            guard let list: [RateEntry] = try? await AuthManager.shared.get("/api/users/\(userID)/\(manga ? "manga" : "anime")_rates", query: q) else {
                 if page == 1 { if stats.isEmpty { phase = .failed }; return }
                 break
             }
             let fresh = list.filter { seen.insert($0.id).inserted }
             if fresh.isEmpty { break }
             for e in fresh {
-                guard let a = e.anime, e.status != "planned" else { continue }
+                guard let a = e.media, e.status != "planned" else { continue }
                 rows.append((a.id, e.score ?? 0))
             }
         }
@@ -58,18 +61,27 @@ final class GenreStatsModel: ObservableObject {
         counted = rows.count
 
         // 2. жанры тайтлов (с запоминанием)
-        var known = DiskCache.load([Int: [GenreRef]].self, key: "anime-genres-v1") ?? [:]
+        let genresKey = manga ? "manga-genres-v1" : "anime-genres-v1"
+        var known = DiskCache.load([Int: [GenreRef]].self, key: genresKey) ?? [:]
         let missing = Array(Set(rows.map(\.id)).filter { known[$0] == nil })
         total = missing.count
         done = 0
         var failedChunks = 0
         for chunk in stride(from: 0, to: missing.count, by: 50).map({ Array(missing[$0..<min($0 + 50, missing.count)]) }) {
-            let list = chunk.map(String.init).joined(separator: ",")
-            let query = "{ animes(ids: \"\(list)\", limit: \(chunk.count)) { id genres { name russian kind } } }"
-            if let data = try? await AuthManager.shared.send("POST", "/api/graphql", json: ["query": query]),
-               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let d = root["data"] as? [String: Any],
-               let arr = d["animes"] as? [[String: Any]] {
+            let fields: [String] = manga ? ["mangas", "ranobes"] : ["animes"]
+            var got = Set<Int>()
+            var anyOK = false
+            for field in fields {
+                // ранобэ запрашиваем только для тех, кого не нашли среди манги
+                let ids = chunk.filter { !got.contains($0) }
+                if ids.isEmpty { break }
+                let list = ids.map(String.init).joined(separator: ",")
+                let query = "{ \(field)(ids: \"\(list)\", limit: \(ids.count)) { id genres { name russian kind } } }"
+                guard let data = try? await AuthManager.shared.send("POST", "/api/graphql", json: ["query": query]),
+                      let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let d = root["data"] as? [String: Any],
+                      let arr = d[field] as? [[String: Any]] else { continue }
+                anyOK = true
                 for row in arr {
                     guard let id = (row["id"] as? Int) ?? Int((row["id"] as? String) ?? "") else { continue }
                     let gs = (row["genres"] as? [[String: Any]] ?? []).compactMap { g -> GenreRef? in
@@ -78,14 +90,17 @@ final class GenreStatsModel: ObservableObject {
                         return GenreRef(name: name, kind: (g["kind"] as? String) ?? "genre")
                     }
                     known[id] = gs
+                    got.insert(id)
                 }
+            }
+            if anyOK {
                 for id in chunk where known[id] == nil { known[id] = [] }
             } else {
                 failedChunks += 1
             }
             done += chunk.count
         }
-        DiskCache.save(known, key: "anime-genres-v1")
+        DiskCache.save(known, key: genresKey)
 
         // 3. подсчёт
         var acc: [String: GenreStat] = [:]
@@ -114,8 +129,15 @@ private enum GenreMode: String, Identifiable {
 /// Блок «Жанры» в статистике профиля.
 struct GenreStatsCard: View {
     let userID: Int
-    @StateObject private var model = GenreStatsModel()
+    var manga = false
+    @StateObject private var model: GenreStatsModel
     @State private var mode = GenreMode.genre
+
+    init(userID: Int, manga: Bool = false) {
+        self.userID = userID
+        self.manga = manga
+        _model = StateObject(wrappedValue: GenreStatsModel(manga: manga))
+    }
 
     private var rows: [GenreStat] { Array(model.stats.filter { $0.kind == mode.rawValue }.prefix(10)) }
 

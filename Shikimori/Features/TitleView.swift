@@ -233,9 +233,6 @@ struct TitleView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
-            if let d = model.detail {
-                ToolbarItem(placement: .topBarTrailing) { TitleShareButton(detail: d, ref: ref) }
-            }
             if let d = model.detail, auth.isAuthorized {
                 ToolbarItem(placement: .topBarTrailing) {
                     FavouriteButton(
