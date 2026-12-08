@@ -6,13 +6,19 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.27.2"
+    MARKETING_VERSION: "0.28.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Shikimori:
     type: application
     platform: iOS
     sources: [Shikimori]
+    info:
+      path: Shikimori/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: app.panda1248.maroon8441
+            CFBundleURLSchemes: [shikimori]
     dependencies:
       - target: ShikimoriWidget
     settings:

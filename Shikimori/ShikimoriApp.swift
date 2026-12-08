@@ -96,6 +96,12 @@ struct MainTabs: View {
             }
         }
         // нажатие на уведомление о серии открывает страницу тайтла поверх приложения
+        // нажатие на виджет: shikimori://anime/123 открывает страницу тайтла
+        .onOpenURL { url in
+            guard url.scheme == "shikimori", url.host == "anime",
+                  let id = Int(url.lastPathComponent) else { return }
+            router.pending = OpenTitle(ref: MediaRef(id: id, kind: .anime))
+        }
         .sheet(item: $router.pending) { open in
             NavigationStack {
                 TitleView(ref: open.ref)

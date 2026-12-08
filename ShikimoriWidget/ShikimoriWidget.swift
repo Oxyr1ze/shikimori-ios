@@ -19,6 +19,7 @@ private struct CalItem: Decodable {
 
 struct EpisodeInfo: Identifiable {
     var id: String
+    var animeID: Int = 0
     var title: String
     var episode: Int
     var date: Date
@@ -107,7 +108,7 @@ private enum Loader {
             for path in [posters[item.anime.id], item.anime.image?.preview, item.anime.image?.original] {
                 if let i = await poster(path) { img = i; break }
             }
-            items.append(EpisodeInfo(id: "\(item.anime.id)-\(item.nextEpisode ?? 0)", title: t,
+            items.append(EpisodeInfo(id: "\(item.anime.id)-\(item.nextEpisode ?? 0)", animeID: item.anime.id, title: t,
                                      episode: item.nextEpisode ?? 0, date: d, poster: img))
         }
         return EpisodesEntry(date: now, items: items, failed: false)
@@ -188,11 +189,15 @@ struct EpisodesView: View {
     @Environment(\.widgetFamily) private var family
     var entry: EpisodesEntry
 
+    private func link(_ id: Int) -> URL { URL(string: "shikimori://anime/\(id)")! }
+
     private var header: String { "Ближайшие серии" }
 
     var body: some View {
         Group {
-            if entry.items.isEmpty {
+            if family == .accessoryInline || family == .accessoryRectangular || family == .accessoryCircular {
+                lock
+            } else if entry.items.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: entry.failed ? "wifi.slash" : "calendar")
                         .font(.title2).foregroundStyle(.secondary)
@@ -200,10 +205,33 @@ struct EpisodesView: View {
                         .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 }
             } else if family == .systemSmall {
-                small
+                small.widgetURL(link(entry.items[0].animeID))
             } else {
                 list(count: family == .systemLarge ? 5 : 2)
             }
+        }
+    }
+
+    @ViewBuilder private var lock: some View {
+        if let item = entry.items.first {
+            switch family {
+            case .accessoryInline:
+                Text("\(item.date, style: .time) · серия \(item.episode) · \(item.title)")
+            case .accessoryCircular:
+                VStack(spacing: 0) {
+                    Image(systemName: "play.tv").font(.caption)
+                    Text(item.date, style: .time).font(.caption2.weight(.bold)).minimumScaleFactor(0.6)
+                }
+            default:
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title).font(.footnote.weight(.bold)).lineLimit(2)
+                    Text("Серия \(item.episode) · \(dayWord(item.date)), \(item.date.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            Text(entry.failed ? "Нет данных" : "Скоро серий нет")
         }
     }
 
@@ -230,7 +258,9 @@ struct EpisodesView: View {
     private func list(count: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(header).font(.caption.weight(.bold)).foregroundStyle(.secondary)
-            ForEach(entry.items.prefix(count)) { EpisodeRow(item: $0) }
+            ForEach(entry.items.prefix(count)) { item in
+                Link(destination: link(item.animeID)) { EpisodeRow(item: item) }
+            }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -246,6 +276,6 @@ struct ShikimoriWidget: Widget {
         }
         .configurationDisplayName("Ближайшие серии")
         .description("Когда выйдут новые серии аниме.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline, .accessoryCircular])
     }
 }
