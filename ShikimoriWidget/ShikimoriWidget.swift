@@ -97,7 +97,7 @@ private enum Loader {
             guard let d = parse(item.nextEpisodeAt), d > now.addingTimeInterval(-1800) else { return nil }
             return (item, d)
         }.sorted { $0.1 < $1.1 }
-        let chosen = Array(upcoming.prefix(4))
+        let chosen = Array(upcoming.prefix(6))
         let posters = await posterURLs(ids: chosen.map { $0.0.anime.id })
 
         var items: [EpisodeInfo] = []
@@ -202,7 +202,7 @@ struct EpisodesView: View {
             } else if family == .systemSmall {
                 small
             } else {
-                list(count: family == .systemLarge ? 4 : 2)
+                list(count: family == .systemLarge ? 5 : 2)
             }
         }
     }
