@@ -4,13 +4,6 @@ import UIKit
 
 // MARK: - Данные
 
-/// Общая «группа» приложения и виджета. С бесплатным сертификатом она может быть недоступна:
-/// тогда виджет не видит ваши списки и показывает общий календарь сайта.
-enum WidgetShared {
-    static let group = "group.app.panda1248.maroon8441"
-    static let idsKey = "widget.anime.ids"
-}
-
 private struct CalImage: Decodable { var preview: String?; var original: String? }
 private struct CalAnime: Decodable {
     var id: Int
@@ -35,7 +28,6 @@ struct EpisodeInfo: Identifiable {
 struct EpisodesEntry: TimelineEntry {
     var date: Date
     var items: [EpisodeInfo]
-    var personal: Bool
     var failed: Bool
 }
 
@@ -61,39 +53,64 @@ private enum Loader {
         guard let path else { return nil }
         let s = path.hasPrefix("http") ? path : host + path
         guard let url = URL(string: s),
-              let (data, _) = try? await URLSession.shared.data(for: request(url)),
+              let (data, resp) = try? await URLSession.shared.data(for: request(url)),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
               let img = UIImage(data: data) else { return nil }
         return img.preparingThumbnail(of: CGSize(width: 180, height: 260)) ?? img
+    }
+
+    /// Актуальные постеры с сайта (в календаре адреса картинок у новых тайтлов устарели и ведут на заглушку «404»).
+    static func posterURLs(ids: [Int]) async -> [Int: String] {
+        guard !ids.isEmpty, let url = URL(string: host + "/api/graphql") else { return [:] }
+        let list = ids.map(String.init).joined(separator: ",")
+        let query = "{ animes(ids: \"\(list)\", limit: \(ids.count)) { id poster { mainUrl previewUrl } } }"
+        var req = request(url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["query": query])
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let d = root["data"] as? [String: Any],
+              let rows = d["animes"] as? [[String: Any]] else { return [:] }
+        var out: [Int: String] = [:]
+        for row in rows {
+            guard let id = (row["id"] as? Int) ?? Int((row["id"] as? String) ?? ""),
+                  let p = row["poster"] as? [String: Any],
+                  let u = (p["mainUrl"] as? String) ?? (p["previewUrl"] as? String) else { continue }
+            out[id] = u
+        }
+        return out
     }
 
     static func load() async -> EpisodesEntry {
         let now = Date()
         guard let url = URL(string: host + "/api/calendar"),
               let (data, _) = try? await URLSession.shared.data(for: request(url)) else {
-            return EpisodesEntry(date: now, items: [], personal: false, failed: true)
+            return EpisodesEntry(date: now, items: [], failed: true)
         }
         let dec = JSONDecoder()
         dec.keyDecodingStrategy = .convertFromSnakeCase
         guard let all = try? dec.decode([CalItem].self, from: data) else {
-            return EpisodesEntry(date: now, items: [], personal: false, failed: true)
+            return EpisodesEntry(date: now, items: [], failed: true)
         }
-        let ids = Set((UserDefaults(suiteName: WidgetShared.group)?.array(forKey: WidgetShared.idsKey) as? [Int]) ?? [])
         let upcoming = all.compactMap { item -> (CalItem, Date)? in
             guard let d = parse(item.nextEpisodeAt), d > now.addingTimeInterval(-1800) else { return nil }
             return (item, d)
         }.sorted { $0.1 < $1.1 }
-        let mine = upcoming.filter { ids.contains($0.0.anime.id) }
-        let personal = !mine.isEmpty
-        let chosen = Array((personal ? mine : upcoming).prefix(4))
+        let chosen = Array(upcoming.prefix(4))
+        let posters = await posterURLs(ids: chosen.map { $0.0.anime.id })
 
         var items: [EpisodeInfo] = []
         for (item, d) in chosen {
             let t = (item.anime.russian?.isEmpty == false ? item.anime.russian : nil) ?? item.anime.name
-            let img = await poster(item.anime.image?.preview ?? item.anime.image?.original)
+            var img: UIImage?
+            for path in [posters[item.anime.id], item.anime.image?.preview, item.anime.image?.original] {
+                if let i = await poster(path) { img = i; break }
+            }
             items.append(EpisodeInfo(id: "\(item.anime.id)-\(item.nextEpisode ?? 0)", title: t,
                                      episode: item.nextEpisode ?? 0, date: d, poster: img))
         }
-        return EpisodesEntry(date: now, items: items, personal: personal, failed: false)
+        return EpisodesEntry(date: now, items: items, failed: false)
     }
 }
 
@@ -105,7 +122,7 @@ struct EpisodesProvider: TimelineProvider {
             EpisodeInfo(id: "1", title: "Название тайтла", episode: 5, date: .now.addingTimeInterval(3600), poster: nil),
             EpisodeInfo(id: "2", title: "Ещё один тайтл", episode: 12, date: .now.addingTimeInterval(7200), poster: nil),
             EpisodeInfo(id: "3", title: "Третий тайтл", episode: 3, date: .now.addingTimeInterval(10800), poster: nil)
-        ], personal: true, failed: false)
+        ], failed: false)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (EpisodesEntry) -> Void) {
@@ -171,7 +188,7 @@ struct EpisodesView: View {
     @Environment(\.widgetFamily) private var family
     var entry: EpisodesEntry
 
-    private var header: String { entry.personal ? "Ваши серии" : "Ближайшие серии" }
+    private var header: String { "Ближайшие серии" }
 
     var body: some View {
         Group {
