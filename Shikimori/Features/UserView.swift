@@ -126,7 +126,7 @@ struct UserContent: View {
 
     @ViewBuilder
     private var statsTab: some View {
-        if let stats = model.info?.stats { StatsView(stats: stats) }
+        if let stats = model.info?.stats { StatsView(stats: stats, userID: model.user.id) }
         else if model.loaded { empty("Статистика недоступна", "chart.pie") }
     }
 

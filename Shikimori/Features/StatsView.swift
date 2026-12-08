@@ -3,6 +3,7 @@ import SwiftUI
 /// Статистика списков пользователя: статусы и распределение оценок.
 struct StatsView: View {
     let stats: UserStats
+    var userID: Int? = nil
     @State private var kind: MediaKind = .anime
     @State private var selected: String?
     /// 0...1: кольцо «рисуется» по кругу при появлении и при смене раздела.
@@ -98,6 +99,8 @@ struct StatsView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
+
+                    if kind == .anime, let userID { GenreStatsCard(userID: userID) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
