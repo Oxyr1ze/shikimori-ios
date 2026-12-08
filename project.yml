@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.28.0"
+    MARKETING_VERSION: "0.29.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Shikimori:
@@ -19,6 +19,10 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.panda1248.maroon8441
             CFBundleURLSchemes: [shikimori]
+    entitlements:
+      path: Shikimori/Shikimori.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.panda1248.maroon8441]
     dependencies:
       - target: ShikimoriWidget
     settings:
@@ -51,6 +55,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: ShikimoriWidget/ShikimoriWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.panda1248.maroon8441]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.panda1248.maroon8441.widget

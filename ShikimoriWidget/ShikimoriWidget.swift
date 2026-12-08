@@ -29,6 +29,7 @@ struct EpisodeInfo: Identifiable {
 struct EpisodesEntry: TimelineEntry {
     var date: Date
     var items: [EpisodeInfo]
+    var personal: Bool = false
     var failed: Bool
 }
 
@@ -98,7 +99,11 @@ private enum Loader {
             guard let d = parse(item.nextEpisodeAt), d > now.addingTimeInterval(-1800) else { return nil }
             return (item, d)
         }.sorted { $0.1 < $1.1 }
-        let chosen = Array(upcoming.prefix(6))
+        // Ваши тайтлы (если общая группа работает и они есть в расписании), иначе все онгоинги
+        let ids = Set((UserDefaults(suiteName: "group.app.panda1248.maroon8441")?.array(forKey: "widget.anime.ids") as? [Int]) ?? [])
+        let mine = upcoming.filter { ids.contains($0.0.anime.id) }
+        let personal = !mine.isEmpty
+        let chosen = Array((personal ? mine : upcoming).prefix(6))
         let posters = await posterURLs(ids: chosen.map { $0.0.anime.id })
 
         var items: [EpisodeInfo] = []
@@ -111,7 +116,7 @@ private enum Loader {
             items.append(EpisodeInfo(id: "\(item.anime.id)-\(item.nextEpisode ?? 0)", animeID: item.anime.id, title: t,
                                      episode: item.nextEpisode ?? 0, date: d, poster: img))
         }
-        return EpisodesEntry(date: now, items: items, failed: false)
+        return EpisodesEntry(date: now, items: items, personal: personal, failed: false)
     }
 }
 
@@ -191,7 +196,7 @@ struct EpisodesView: View {
 
     private func link(_ id: Int) -> URL { URL(string: "shikimori://anime/\(id)")! }
 
-    private var header: String { "Ближайшие серии" }
+    private var header: String { entry.personal ? "Ваши ближайшие серии" : "Ближайшие серии" }
 
     var body: some View {
         Group {
