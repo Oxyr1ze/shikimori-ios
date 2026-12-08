@@ -32,13 +32,6 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Embed entitlements (ad-hoc, for the signer to read)
-        run: |
-          APP=build/Shikimori.xcarchive/Products/Applications/Shikimori.app
-          codesign --force --sign - --entitlements ShikimoriWidget/ShikimoriWidget.entitlements "$APP/PlugIns/ShikimoriWidget.appex"
-          codesign --force --sign - --entitlements Shikimori/Shikimori.entitlements "$APP"
-          codesign -d --entitlements - "$APP" || true
-
       - name: Package IPA
         run: |
           mkdir -p build/Payload
