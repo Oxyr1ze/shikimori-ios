@@ -27,6 +27,8 @@ final class GenreStatsModel: ObservableObject {
     @Published var done = 0
     @Published var total = 0
     @Published var counted = 0
+    /// Тайтлы с самыми высокими вашими оценками (для рекомендаций «Похоже на…»)
+    @Published var favourites: [Media] = []
 
     private var started = false
     /// false: аниме, true: манга и ранобэ
@@ -45,6 +47,7 @@ final class GenreStatsModel: ObservableObject {
         }
         // 1. список пользователя
         var rows: [(id: Int, score: Int)] = []
+        var rated: [(media: Media, score: Int)] = []
         var seen = Set<Int>()
         for page in 1...40 {
             let q = [URLQueryItem(name: "limit", value: "500"), URLQueryItem(name: "page", value: String(page))]
@@ -57,8 +60,10 @@ final class GenreStatsModel: ObservableObject {
             for e in fresh {
                 guard let a = e.media, e.status != "planned" else { continue }
                 rows.append((a.id, e.score ?? 0))
+                if let sc = e.score, sc >= 8 { rated.append((a, sc)) }
             }
         }
+        favourites = rated.sorted { $0.score > $1.score }.prefix(40).map(\.media)
         guard !rows.isEmpty else { stats = []; phase = .ready; return }
         counted = rows.count
 

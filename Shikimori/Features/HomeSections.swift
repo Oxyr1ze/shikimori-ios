@@ -442,38 +442,60 @@ struct HomeShortcuts: View {
     private var randomTitle: String { busy ? "Ищу…" : "Случайное" }
 
     var body: some View {
-        HStack(spacing: 10) {
+        VStack(spacing: 12) {
             if kind == .anime {
-                NavigationLink { CalendarView() } label: {
-                    tile("Календарь", "calendar", [Color(red: 0.29, green: 0.64, blue: 1.0), Color(red: 0.18, green: 0.42, blue: 0.88)])
-                }
+                NavigationLink { RecommendView() } label: { banner }
             }
-            if kind == .anime {
-                NavigationLink { RecommendView() } label: {
-                    tile("Подборка", "sparkles", [Color(red: 1.0, green: 0.42, blue: 0.62), Color(red: 0.85, green: 0.22, blue: 0.45)])
-                }
-            }
-            NavigationLink { ForumView() } label: {
-                tile("Форум", "bubble.left.and.bubble.right.fill", [Color(red: 0.63, green: 0.49, blue: 1.0), Color(red: 0.42, green: 0.29, blue: 0.88)])
-            }
-            NavigationLink { ClubsView() } label: {
-                tile("Клубы", "person.3.fill", [Color(red: 0.25, green: 0.76, blue: 0.42), Color(red: 0.12, green: 0.56, blue: 0.29)])
-            }
-            Button {
-                guard !busy else { return }
-                busy = true
-                Task {
-                    if let list = try? await AuthManager.shared.media(kind: kind, order: "random", page: 1, limit: 1), let first = list.first {
-                        randomRef = MediaRef(id: first.id, kind: kind)
+            HStack(spacing: 12) {
+                if kind == .anime {
+                    NavigationLink { CalendarView() } label: {
+                        tile("Календарь", "calendar", [Color(red: 0.29, green: 0.64, blue: 1.0), Color(red: 0.18, green: 0.42, blue: 0.88)])
                     }
-                    busy = false
                 }
-            } label: {
-                tile(randomTitle, "dice.fill", [Color(red: 1.0, green: 0.62, blue: 0.29), Color(red: 0.88, green: 0.39, blue: 0.16)])
+                NavigationLink { ForumView() } label: {
+                    tile("Форум", "bubble.left.and.bubble.right.fill", [Color(red: 0.63, green: 0.49, blue: 1.0), Color(red: 0.42, green: 0.29, blue: 0.88)])
+                }
+                NavigationLink { ClubsView() } label: {
+                    tile("Клубы", "person.3.fill", [Color(red: 0.25, green: 0.76, blue: 0.42), Color(red: 0.12, green: 0.56, blue: 0.29)])
+                }
+                Button {
+                    guard !busy else { return }
+                    busy = true
+                    Task {
+                        if let list = try? await AuthManager.shared.media(kind: kind, order: "random", page: 1, limit: 1), let first = list.first {
+                            randomRef = MediaRef(id: first.id, kind: kind)
+                        }
+                        busy = false
+                    }
+                } label: {
+                    tile(randomTitle, "dice.fill", [Color(red: 1.0, green: 0.62, blue: 0.29), Color(red: 0.88, green: 0.39, blue: 0.16)])
+                }
             }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 20)
+    }
+
+    /// Широкая карточка «Рекомендации»: главный переход из быстрых.
+    private var banner: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(LinearGradient(colors: [Color(red: 1.0, green: 0.42, blue: 0.62), Color(red: 0.85, green: 0.22, blue: 0.45)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Рекомендации").font(.headline.weight(.bold))
+                Text("Что посмотреть по вашим жанрам и оценкам").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private func tile(_ title: String, _ icon: String, _ colors: [Color]) -> some View {
