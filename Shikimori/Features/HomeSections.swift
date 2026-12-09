@@ -448,6 +448,11 @@ struct HomeShortcuts: View {
                     tile("Календарь", "calendar", [Color(red: 0.29, green: 0.64, blue: 1.0), Color(red: 0.18, green: 0.42, blue: 0.88)])
                 }
             }
+            if kind == .anime {
+                NavigationLink { RecommendView() } label: {
+                    tile("Подборка", "sparkles", [Color(red: 1.0, green: 0.42, blue: 0.62), Color(red: 0.85, green: 0.22, blue: 0.45)])
+                }
+            }
             NavigationLink { ForumView() } label: {
                 tile("Форум", "bubble.left.and.bubble.right.fill", [Color(red: 0.63, green: 0.49, blue: 1.0), Color(red: 0.42, green: 0.29, blue: 0.88)])
             }

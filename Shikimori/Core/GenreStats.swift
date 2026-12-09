@@ -6,6 +6,7 @@ struct GenreStat: Codable, Identifiable, Hashable {
     var count: Int
     var scored: Int
     var scoreSum: Int
+    var genreID: Int? = nil   // номер жанра на сайте (для подборок)
     var id: String { kind + "|" + name }
     var average: Double? { scored > 0 ? Double(scoreSum) / Double(scored) : nil }
 }
@@ -13,6 +14,7 @@ struct GenreStat: Codable, Identifiable, Hashable {
 private struct GenreRef: Codable, Hashable {
     var name: String
     var kind: String
+    var id: Int? = nil
 }
 
 /// Считает, какие жанры и темы аниме пользователь смотрит чаще всего: берёт его список (кроме «Запланировано»),
@@ -61,7 +63,7 @@ final class GenreStatsModel: ObservableObject {
         counted = rows.count
 
         // 2. жанры тайтлов (с запоминанием)
-        let genresKey = manga ? "manga-genres-v1" : "anime-genres-v1"
+        let genresKey = manga ? "manga-genres-v2" : "anime-genres-v2"
         var known = DiskCache.load([Int: [GenreRef]].self, key: genresKey) ?? [:]
         let missing = Array(Set(rows.map(\.id)).filter { known[$0] == nil })
         total = missing.count
@@ -76,7 +78,7 @@ final class GenreStatsModel: ObservableObject {
                 let ids = chunk.filter { !got.contains($0) }
                 if ids.isEmpty { break }
                 let list = ids.map(String.init).joined(separator: ",")
-                let query = "{ \(field)(ids: \"\(list)\", limit: \(ids.count)) { id genres { name russian kind } } }"
+                let query = "{ \(field)(ids: \"\(list)\", limit: \(ids.count)) { id genres { id name russian kind } } }"
                 guard let data = try? await AuthManager.shared.send("POST", "/api/graphql", json: ["query": query]),
                       let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let d = root["data"] as? [String: Any],
@@ -87,7 +89,8 @@ final class GenreStatsModel: ObservableObject {
                     let gs = (row["genres"] as? [[String: Any]] ?? []).compactMap { g -> GenreRef? in
                         let name = (g["russian"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (g["name"] as? String)
                         guard let name else { return nil }
-                        return GenreRef(name: name, kind: (g["kind"] as? String) ?? "genre")
+                        return GenreRef(name: name, kind: (g["kind"] as? String) ?? "genre",
+                                        id: (g["id"] as? Int) ?? Int((g["id"] as? String) ?? ""))
                     }
                     known[id] = gs
                     got.insert(id)
@@ -107,7 +110,7 @@ final class GenreStatsModel: ObservableObject {
         for r in rows {
             for g in known[r.id] ?? [] where g.kind == "genre" || g.kind == "theme" {
                 let k = g.kind + "|" + g.name
-                var s = acc[k] ?? GenreStat(name: g.name, kind: g.kind, count: 0, scored: 0, scoreSum: 0)
+                var s = acc[k] ?? GenreStat(name: g.name, kind: g.kind, count: 0, scored: 0, scoreSum: 0, genreID: g.id)
                 s.count += 1
                 if r.score > 0 { s.scored += 1; s.scoreSum += r.score }
                 acc[k] = s
