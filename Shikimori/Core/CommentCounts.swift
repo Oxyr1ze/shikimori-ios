@@ -112,7 +112,7 @@ final class CollectionNames: ObservableObject, @unchecked Sendable {
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let html = String(data: data, encoding: .utf8) else { return nil }
         func first(_ pattern: String) -> String? {
-            guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]),
+            guard let re = RegexCache.make(pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]),
                   let m = re.firstMatch(in: html, range: NSRange(location: 0, length: (html as NSString).length)),
                   m.numberOfRanges > 1, m.range(at: 1).location != NSNotFound else { return nil }
             return (html as NSString).substring(with: m.range(at: 1))

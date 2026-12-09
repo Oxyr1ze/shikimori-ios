@@ -68,7 +68,7 @@ enum HTMLMini {
         guard t.contains("&") else { return t }
         let named = ["&nbsp;": " ", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'", "&laquo;": "«", "&raquo;": "»", "&hellip;": "…", "&mdash;": "—", "&ndash;": "–"]
         for (k, v) in named { t = t.replacingOccurrences(of: k, with: v) }
-        if let regex = try? NSRegularExpression(pattern: "&#(x?)([0-9a-fA-F]+);") {
+        if let regex = RegexCache.make("&#(x?)([0-9a-fA-F]+);") {
             let ns = t as NSString
             var result = ""
             var last = 0
@@ -89,7 +89,7 @@ enum HTMLMini {
 
     private static func parseAttrs(_ s: String) -> [String: String] {
         var result: [String: String] = [:]
-        guard let regex = try? NSRegularExpression(pattern: "([a-zA-Z_:][-\\w:.]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')") else { return result }
+        guard let regex = RegexCache.make("([a-zA-Z_:][-\\w:.]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')") else { return result }
         let ns = s as NSString
         for m in regex.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
             let key = ns.substring(with: m.range(at: 1)).lowercased()

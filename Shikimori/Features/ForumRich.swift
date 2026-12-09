@@ -193,7 +193,7 @@ enum CollectionParser {
             }
         }
         let pattern = "<div[^>]*class=[\"'][^\"']*subheadline[^\"']*[\"'][^>]*>(.*?)</div>|<article[^>]*b-catalog_entry[^>]*>(.*?)</article>"
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return result }
+        guard let re = RegexCache.make(pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return result }
         let ns = body as NSString
         var title: String?
         var current: [CollectionEntry] = []
@@ -222,7 +222,7 @@ enum CollectionParser {
 
         // Картинка: первый <img> с настоящим адресом (заглушки «missing» пропускаем)
         var image: URL?
-        if let imgRe = try? NSRegularExpression(pattern: "<img[^>]*>", options: [.caseInsensitive]) {
+        if let imgRe = RegexCache.make("<img[^>]*>", options: [.caseInsensitive]) {
             let ns = s as NSString
             for m in imgRe.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
                 let tag = ns.substring(with: m.range)
@@ -252,7 +252,7 @@ enum CollectionParser {
     }
 
     private static func captures(_ pattern: String, in s: String) -> [String]? {
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]),
+        guard let re = RegexCache.make(pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]),
               let m = re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) else { return nil }
         let ns = s as NSString
         return (0..<m.numberOfRanges).map { i in

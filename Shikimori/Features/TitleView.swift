@@ -232,15 +232,16 @@ struct TitleView: View {
         }
     }
 
+    private static let nextEpisodeFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.dateFormat = "d MMM, HH:mm"
+        return f
+    }()
+
     func nextEpisodeShort(_ iso: String) -> String? {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let g = ISO8601DateFormatter()
-        guard let date = f.date(from: iso) ?? g.date(from: iso) else { return nil }
-        let out = DateFormatter()
-        out.locale = Locale(identifier: "ru_RU")
-        out.dateFormat = "d MMM, HH:mm"
-        return out.string(from: date)
+        guard let date = SharedDates.parse(iso) else { return nil }
+        return Self.nextEpisodeFormat.string(from: date)
     }
 
     @ViewBuilder

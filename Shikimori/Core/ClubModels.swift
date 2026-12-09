@@ -186,7 +186,7 @@ extension AuthManager {
         guard let html = await siteHTML("/clubs/\(id)") else { return ([], nil) }
         let ns = html as NSString
         func collect(_ pattern: String) -> [ClubPageLink] {
-            guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return [] }
+            guard let re = RegexCache.make(pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return [] }
             var seen = Set<Int>()
             var result: [ClubPageLink] = []
             for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
@@ -201,7 +201,7 @@ extension AuthManager {
             pages = collect("<a[^>]*href=[\"'][^\"']*/clubs/[^\"'/]+/pages/(\\d+)[^\"']*[\"'][^>]*>(.*?)</a>")
         }
         var members: Int?
-        if let re = try? NSRegularExpression(pattern: "(\\d[\\d\\s&nbsp;]*)\\s*(?:<[^>]+>\\s*)*участник", options: [.caseInsensitive]),
+        if let re = RegexCache.make("(\\d[\\d\\s&nbsp;]*)\\s*(?:<[^>]+>\\s*)*участник", options: [.caseInsensitive]),
            let m = re.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)) {
             let digits = ns.substring(with: m.range(at: 1)).filter(\.isNumber)
             members = Int(digits)

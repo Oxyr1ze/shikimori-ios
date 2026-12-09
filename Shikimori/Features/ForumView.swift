@@ -196,22 +196,9 @@ struct Topic: Codable, Identifiable, Hashable {
     }
 }
 
-private let topicDateISOFrac: ISO8601DateFormatter = {
-    let f = ISO8601DateFormatter()
-    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return f
-}()
-private let topicDateISO = ISO8601DateFormatter()
-private let topicDateRelative: RelativeDateTimeFormatter = {
-    let r = RelativeDateTimeFormatter()
-    r.locale = Locale(identifier: "ru_RU")
-    r.unitsStyle = .short
-    return r
-}()
-
 func relativeDateText(_ s: String?) -> String {
-    guard let s, let d = topicDateISOFrac.date(from: s) ?? topicDateISO.date(from: s) else { return "" }
-    return topicDateRelative.localizedString(for: d, relativeTo: Date())
+    guard let s, let d = SharedDates.parse(s) else { return "" }
+    return SharedDates.relative.localizedString(for: d, relativeTo: Date())
 }
 
 extension AuthManager {

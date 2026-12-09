@@ -137,30 +137,30 @@ struct CalendarItem: Codable, Identifiable, Hashable {
     var anime: Media
     var id: String { "\(anime.id)-\(nextEpisode ?? 0)" }
 
-    private static let isoFrac: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-    private static let iso = ISO8601DateFormatter()
-
     var date: Date? {
         guard let s = nextEpisodeAt else { return nil }
-        return Self.isoFrac.date(from: s) ?? Self.iso.date(from: s)
+        return SharedDates.parse(s)
     }
 }
 
 
 /// "2013-04-07" -> "7 апреля 2013"
+private let ruDateInput: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "yyyy-MM-dd"
+    return f
+}()
+private let ruDateOutput: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "ru_RU")
+    f.dateFormat = "d MMMM yyyy"
+    return f
+}()
+
 func ruDate(_ s: String) -> String {
-    let inp = DateFormatter()
-    inp.locale = Locale(identifier: "en_US_POSIX")
-    inp.dateFormat = "yyyy-MM-dd"
-    guard let d = inp.date(from: s) else { return s }
-    let out = DateFormatter()
-    out.locale = Locale(identifier: "ru_RU")
-    out.dateFormat = "d MMMM yyyy"
-    return out.string(from: d)
+    guard let d = ruDateInput.date(from: s) else { return s }
+    return ruDateOutput.string(from: d)
 }
 
 
