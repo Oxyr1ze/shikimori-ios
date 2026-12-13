@@ -9,6 +9,8 @@ struct MediaSpec {
     var cacheKey: String? = nil
     /// Если по основным условиям ничего нет: повторить без статуса с этими фильтрами.
     var altFilters: [URLQueryItem]? = nil
+    /// Скрывать аниме, которые уже есть в ваших списках (для «Рекомендаций»).
+    var excludeOwned = false
 }
 
 /// Сезоны выхода аниме. Зима: янв–мар, весна: апр–июн, лето: июл–сен, осень: окт–дек.
@@ -108,10 +110,22 @@ final class PagedMedia: ObservableObject {
         loading = true
         defer { if gen == generation { loading = false; loadedOnce = true } }
         do {
-            var result = try await AuthManager.shared.media(
-                kind: spec.kind, order: spec.order, status: spec.status, filters: spec.filters,
-                page: reset ? 1 : page, limit: pageSize)
-            guard gen == generation else { return }
+            // При скрытии своих тайтлов может прийти почти пустая страница: берём следующие, пока не наберём.
+            var result: [Media] = []
+            var rawFull = false
+            var pageNo = reset ? 1 : page
+            var tries = 0
+            let owned = Set(RateStore.shared.statuses.keys)
+            repeat {
+                let chunk = try await AuthManager.shared.media(
+                    kind: spec.kind, order: spec.order, status: spec.status, filters: spec.filters,
+                    page: pageNo, limit: pageSize)
+                guard gen == generation else { return }
+                rawFull = chunk.count >= pageSize
+                result += spec.excludeOwned ? chunk.filter { !owned.contains("a-\($0.id)") } : chunk
+                pageNo += 1
+                tries += 1
+            } while spec.excludeOwned && rawFull && result.count < pageSize && tries < 6
             if reset, result.isEmpty, let alt = spec.altFilters {
                 spec.status = nil
                 spec.filters = alt
@@ -125,14 +139,14 @@ final class PagedMedia: ObservableObject {
             for i in result.indices where result[i].posterURLs == nil { result[i].posterURLs = known[result[i].id] }
             if reset {
                 items = result
-                page = 2
+                page = pageNo
                 if let key = spec.cacheKey, !result.isEmpty { DiskCache.save(result, key: key) }
             } else {
                 let ids = Set(items.map(\.id))
                 items += result.filter { !ids.contains($0.id) }
-                page += 1
+                page = pageNo
             }
-            hasMore = result.count >= pageSize
+            hasMore = rawFull
             error = nil
             let lacking = items.filter { $0.posterURLs == nil }.map(\.id)
             if !lacking.isEmpty { Task { await self.fillPosters(lacking, gen: gen) } }
@@ -443,9 +457,6 @@ struct HomeShortcuts: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            if kind == .anime {
-                NavigationLink { RecommendView() } label: { banner }
-            }
             HStack(spacing: 12) {
                 if kind == .anime {
                     NavigationLink { CalendarView() } label: {
@@ -470,6 +481,9 @@ struct HomeShortcuts: View {
                 } label: {
                     tile(randomTitle, "dice.fill", [Color(red: 1.0, green: 0.62, blue: 0.29), Color(red: 0.88, green: 0.39, blue: 0.16)])
                 }
+            }
+            if kind == .anime {
+                NavigationLink { RecommendView() } label: { banner }
             }
         }
         .buttonStyle(.plain)

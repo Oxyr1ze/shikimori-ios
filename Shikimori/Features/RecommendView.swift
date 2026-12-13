@@ -10,7 +10,8 @@ final class RecommendModel: ObservableObject {
         var status: String?
         var filters: [[String]]
         var spec: MediaSpec {
-            MediaSpec(kind: .anime, order: order, status: status, filters: filters.map { URLQueryItem(name: $0[0], value: $0[1]) })
+            MediaSpec(kind: .anime, order: order, status: status,
+                      filters: filters.map { URLQueryItem(name: $0[0], value: $0[1]) }, excludeOwned: true)
         }
     }
 
@@ -29,7 +30,7 @@ final class RecommendModel: ObservableObject {
     @Published var refreshing = false
 
     private var running = false
-    private let perSection = 20
+    private let perSection = 10
 
     func load(force: Bool = false) async {
         guard !running else { return }
@@ -38,7 +39,7 @@ final class RecommendModel: ObservableObject {
         running = true
         defer { running = false }
 
-        let cacheKey = DiskCache.userKey("recommend-v2-\(userID)")
+        let cacheKey = DiskCache.userKey("recommend-v3-\(userID)")
         if sections.isEmpty, let cached = DiskCache.load([Section].self, key: cacheKey), !cached.isEmpty {
             sections = cached
             phase = .ready
@@ -77,13 +78,22 @@ final class RecommendModel: ObservableObject {
         var result: [Section] = []
         let limit = perSection
 
-        func fresh(_ items: [Media]) -> [Media] {
+        /// Берёт страницы сайта, пока не наберётся 10 тайтлов, которых нет в ваших списках.
+        func collect(order: String, status: String, _ filters: [[String]], dedupe: Bool = true) async -> [Media] {
+            let items = filters.map { URLQueryItem(name: $0[0], value: $0[1]) }
             var out: [Media] = []
-            for m in items where !owned.contains("a-\(m.id)") && !seen.contains(m.id) {
-                seen.insert(m.id)
-                out.append(m)
-                if out.count >= limit { break }
+            var page = 1
+            while out.count < limit, page <= 4 {
+                guard let list = try? await AuthManager.shared.media(kind: .anime, order: order, status: status,
+                                                                     filters: items, page: page, limit: 50) else { break }
+                for m in list where !owned.contains("a-\(m.id)") && !(dedupe && seen.contains(m.id)) && !out.contains(where: { $0.id == m.id }) {
+                    out.append(m)
+                    if out.count >= limit { break }
+                }
+                if list.count < 50 { break }
+                page += 1
             }
+            if dedupe { for m in out { seen.insert(m.id) } }
             return out
         }
         func link(order: String, status: String?, _ filters: [[String]]) -> Link { Link(order: order, status: status, filters: filters) }
@@ -93,64 +103,42 @@ final class RecommendModel: ObservableObject {
         // 1. Онгоинги по вашим жанрам
         let topIDs = genres.prefix(3).compactMap(\.genreID).map(String.init).joined(separator: ",")
         let ongoingFilters = [["genre_v2", topIDs]]
-        if let list = try? await AuthManager.shared.media(kind: .anime, order: "popularity", status: "ongoing",
-                                                          filters: ongoingFilters.map { URLQueryItem(name: $0[0], value: $0[1]) }, limit: 50) {
-            let items = fresh(list)
-            if !items.isEmpty {
-                result.append(Section(id: "ongoing", title: "Сейчас выходит для вас", subtitle: "Онгоинги в ваших любимых жанрах",
-                                      items: items, link: link(order: "popularity", status: "ongoing", ongoingFilters)))
-            }
+        let ongoing = await collect(order: "popularity", status: "ongoing", ongoingFilters)
+        if !ongoing.isEmpty {
+            result.append(Section(id: "ongoing", title: "Сейчас выходит для вас", subtitle: "Онгоинги в ваших любимых жанрах",
+                                  items: ongoing, link: link(order: "popularity", status: "ongoing", ongoingFilters)))
         }
 
-        // 2. «Похоже на …»: по тайтлам, которым вы поставили высокие оценки
-        for fav in gm.favourites.prefix(12).shuffled().prefix(3) {
-            let sim = await AuthManager.shared.similar(MediaRef(id: fav.id, kind: .anime))
-            let items = fresh(sim)
-            if items.count >= 4 {
-                result.append(Section(id: "sim\(fav.id)", title: "Похоже на «\(fav.title)»",
-                                      subtitle: "Вы поставили высокую оценку", items: items, link: nil))
-            }
-        }
-
-        // 3. По каждому из любимых жанров
+        // 2. По каждому из любимых жанров
         for g in genres.prefix(5) {
             guard let gid = g.genreID else { continue }
             let filters = [titleKinds, minScore, ["genre_v2", String(gid)]]
-            if let list = try? await AuthManager.shared.media(kind: .anime, order: "ranked", status: "released",
-                                                              filters: filters.map { URLQueryItem(name: $0[0], value: $0[1]) }, limit: 50) {
-                let items = fresh(list)
-                if !items.isEmpty {
-                    var sub = "\(g.count) в ваших списках"
-                    if let avg = g.average { sub += String(format: " · средняя оценка %.1f", avg) }
-                    result.append(Section(id: "g\(gid)", title: "Потому что вы любите «\(g.name)»", subtitle: sub,
-                                          items: items, link: link(order: "ranked", status: "released", filters)))
-                }
+            let items = await collect(order: "ranked", status: "released", filters)
+            if !items.isEmpty {
+                var sub = "\(g.count) в ваших списках"
+                if let avg = g.average { sub += String(format: " · средняя оценка %.1f", avg) }
+                result.append(Section(id: "g\(gid)", title: "Потому что вы любите «\(g.name)»", subtitle: sub,
+                                      items: items, link: link(order: "ranked", status: "released", filters)))
             }
         }
 
-        // 4. По любимым темам
+        // 3. По любимым темам
         for t in themes.prefix(2) {
             guard let tid = t.genreID else { continue }
             let filters = [titleKinds, minScore, ["genre_v2", String(tid)]]
-            if let list = try? await AuthManager.shared.media(kind: .anime, order: "ranked", status: "released",
-                                                              filters: filters.map { URLQueryItem(name: $0[0], value: $0[1]) }, limit: 50) {
-                let items = fresh(list)
-                if !items.isEmpty {
-                    result.append(Section(id: "t\(tid)", title: "Тема «\(t.name)»", subtitle: "\(t.count) в ваших списках",
-                                          items: items, link: link(order: "ranked", status: "released", filters)))
-                }
+            let items = await collect(order: "ranked", status: "released", filters)
+            if !items.isEmpty {
+                result.append(Section(id: "t\(tid)", title: "Тема «\(t.name)»", subtitle: "\(t.count) в ваших списках",
+                                      items: items, link: link(order: "ranked", status: "released", filters)))
             }
         }
 
-        // 5. Лучшее на сайте, чего у вас ещё нет
+        // 4. Лучшее на сайте, чего у вас ещё нет (без общей дедупликации: это просто верх рейтинга)
         let bestFilters = [["kind", "tv,movie"]]
-        if let list = try? await AuthManager.shared.media(kind: .anime, order: "ranked", status: "released",
-                                                          filters: bestFilters.map { URLQueryItem(name: $0[0], value: $0[1]) }, limit: 50) {
-            let items = fresh(list)
-            if !items.isEmpty {
-                result.append(Section(id: "best", title: "Лучшее на сайте", subtitle: "Высшие оценки, которых нет в ваших списках",
-                                      items: items, link: link(order: "ranked", status: "released", bestFilters)))
-            }
+        let best = await collect(order: "ranked", status: "released", bestFilters, dedupe: false)
+        if !best.isEmpty {
+            result.append(Section(id: "best", title: "Лучшее на сайте", subtitle: "Высшие оценки, которых нет в ваших списках",
+                                  items: best, link: link(order: "ranked", status: "released", bestFilters)))
         }
 
         if result.isEmpty {
