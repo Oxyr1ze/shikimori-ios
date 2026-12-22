@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.38.0"
+    MARKETING_VERSION: "0.39.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Shikimori:
@@ -19,6 +19,9 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.oxyr1ze.shikimori
             CFBundleURLSchemes: [shikimori]
+        # Язык системных элементов (меню «Вставить», «Отмена» и т. п.): русский
+        CFBundleDevelopmentRegion: ru
+        CFBundleLocalizations: [ru, en]
         # Разрешает частоту 120 Гц для анимаций приложения на iPhone с ProMotion
         CADisableMinimumFrameDurationOnPhone: true
     dependencies:
