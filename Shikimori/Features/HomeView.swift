@@ -17,22 +17,24 @@ struct HomeView: View {
             ScrollView {
                 // Ленивая колонка: блоки начинают загружаться только когда экран доходит до них
                 LazyVStack(alignment: .leading, spacing: 28) {
+                    // Переключатель стоит вне блоков, которые пересоздаются при смене раздела
                     GlassTabBar(items: MediaKind.allCases, selection: kindBinding, stretch: true) { $0.title }
                         .padding(.horizontal, 20)
 
-                    HomeShortcuts(kind: kind, randomRef: $randomRef)
+                    // Блоки меняются сразу, без наложения старых на новые (раньше «перетекание» оставляло призраки)
+                    LazyVStack(alignment: .leading, spacing: 28) {
+                        HomeShortcuts(kind: kind, randomRef: $randomRef)
 
-                    switch kind {
-                    case .anime: animeBlocks
-                    case .manga: bookBlocks(.manga)
-                    case .ranobe: bookBlocks(.ranobe)
+                        switch kind {
+                        case .anime: animeBlocks
+                        case .manga: bookBlocks(.manga)
+                        case .ranobe: bookBlocks(.ranobe)
+                        }
                     }
+                    .id("\(refreshID)-\(kindRaw)")
                 }
                 .padding(.vertical, 12)
                 .padding(.bottom, 100)
-                .id("\(refreshID)-\(kindRaw)")
-                .transition(.opacity)
-                .appAnimation(.smooth(duration: 0.3), value: kindRaw)
             }
             .background(AppBackground())
             .navigationTitle("Shikimori")
