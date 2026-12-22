@@ -3,7 +3,7 @@ import Security
 
 /// Безопасное хранилище iOS (Keychain) для client_id, client_secret и токенов.
 enum Keychain {
-    private static let service = "app.panda1248.maroon8441"
+    private static let service = "app.oxyr1ze.shikimori"
 
     static func set(_ value: String, for key: String) {
         let data = Data(value.utf8)

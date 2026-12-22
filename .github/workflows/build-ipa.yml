@@ -32,17 +32,20 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 
+      - name: Read version
+        run: echo "VERSION=$(grep MARKETING_VERSION project.yml | head -1 | sed 's/.*"\(.*\)".*/\1/')" >> "$GITHUB_ENV"
+
       - name: Package IPA
         run: |
           mkdir -p build/Payload
           cp -R build/Shikimori.xcarchive/Products/Applications/Shikimori.app build/Payload/
           cd build
-          zip -qry Shikimori-unsigned.ipa Payload
-          ls -lh Shikimori-unsigned.ipa
+          zip -qry "Shikimori-${VERSION}.ipa" Payload
+          ls -lh "Shikimori-${VERSION}.ipa"
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Shikimori-unsigned-ipa
-          path: build/Shikimori-unsigned.ipa
+          name: Shikimori-${{ env.VERSION }}
+          path: build/Shikimori-${{ env.VERSION }}.ipa
           retention-days: 30

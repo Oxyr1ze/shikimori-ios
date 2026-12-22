@@ -1,12 +1,12 @@
 name: Shikimori
 options:
-  bundleIdPrefix: app.panda1248
+  bundleIdPrefix: app.oxyr1ze
   deploymentTarget:
     iOS: "26.0"
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.37.1"
+    MARKETING_VERSION: "0.38.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Shikimori:
@@ -17,7 +17,7 @@ targets:
       path: Shikimori/Info.plist
       properties:
         CFBundleURLTypes:
-          - CFBundleURLName: app.panda1248.maroon8441
+          - CFBundleURLName: app.oxyr1ze.shikimori
             CFBundleURLSchemes: [shikimori]
         # Разрешает частоту 120 Гц для анимаций приложения на iPhone с ProMotion
         CADisableMinimumFrameDurationOnPhone: true
@@ -25,7 +25,7 @@ targets:
       - target: ShikimoriWidget
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.panda1248.maroon8441
+        PRODUCT_BUNDLE_IDENTIFIER: app.oxyr1ze.shikimori
         PRODUCT_NAME: Shikimori
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Shikimori
@@ -55,7 +55,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.panda1248.maroon8441.widget
+        PRODUCT_BUNDLE_IDENTIFIER: app.oxyr1ze.shikimori.widget
         PRODUCT_NAME: ShikimoriWidget
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_COMPILATION_MODE: wholemodule
