@@ -11,6 +11,7 @@ struct SetupView: View {
     @State private var error: String?
     @State private var helpOpen = false
     @State private var legacyOpen = false
+    @State private var diagOpen = false
     @State private var pageOpened = false
 
     private var haveClient: Bool { !clientID.isEmpty && !secret.isEmpty }
@@ -48,6 +49,16 @@ struct SetupView: View {
                         .font(.footnote).foregroundStyle(.red)
                         .padding(.horizontal, 4)
                 }
+
+                Button {
+                    diagOpen = true
+                } label: {
+                    Label("Не получается войти? Проверка входа", systemImage: "stethoscope")
+                        .font(.footnote.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
 
                 // Запасной способ: приложение с секретом и ручной ввод кода
                 DisclosureGroup(isExpanded: $legacyOpen) {
@@ -89,6 +100,7 @@ struct SetupView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AppBackground())
+        .sheet(isPresented: $diagOpen) { LoginProbeView(clientID: clientID) }
     }
 
     private var header: some View {
@@ -255,6 +267,64 @@ struct GuestPrompt: View {
                     }
                 }
             }
+        }
+    }
+}
+
+
+/// Проверка входа: открывает страницу входа в пяти вариантах и показывает, что ответил сайт.
+struct LoginProbeView: View {
+    let clientID: String
+    @EnvironmentObject private var auth: AuthManager
+    @Environment(\.dismiss) private var dismiss
+    @State private var results: [Int: String] = [:]
+    @State private var running: Int?
+
+    private var report: String {
+        AuthManager.LoginProbe.allCases.map { "\($0.title)\n  → \(results[$0.rawValue] ?? "не проверялось")" }.joined(separator: "\n")
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Нажимайте варианты по очереди. Откроется страница входа. Если там ошибка, просто закройте окно кнопкой «Отмена»; если там кнопка «Разрешить», нажмите её. Результат появится под вариантом. В конце нажмите «Отправить отчёт» и пришлите мне.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    ForEach(AuthManager.LoginProbe.allCases) { v in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Button {
+                                Task {
+                                    running = v.rawValue
+                                    results[v.rawValue] = await auth.probeLogin(clientID: clientID, v)
+                                    running = nil
+                                }
+                            } label: {
+                                HStack {
+                                    if running == v.rawValue { ProgressView() }
+                                    Text(v.title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+                                    Spacer(minLength: 0)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.glass)
+                            .disabled(running != nil)
+                            if let r = results[v.rawValue] {
+                                Text(r).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    ShareLink(item: "Проверка входа:\n" + report) {
+                        Label("Отправить отчёт", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                }
+                .padding(20)
+            }
+            .background(AppBackground())
+            .navigationTitle("Проверка входа")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Закрыть") { dismiss() } } }
         }
     }
 }

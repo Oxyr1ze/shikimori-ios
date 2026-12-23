@@ -197,6 +197,66 @@ final class AuthManager: ObservableObject {
         user = try await get("/api/users/whoami")
     }
 
+    /// Вариант пробного запроса на страницу входа (только для диагностики).
+    enum LoginProbe: Int, CaseIterable, Identifiable {
+        case current, noState, noPKCE, oobNoPKCE, oobPKCE
+        var id: Int { rawValue }
+        var title: String {
+            switch self {
+            case .current: return "1. Как при обычном входе (PKCE, shikimori://oauth)"
+            case .noState: return "2. То же, без параметра state"
+            case .noPKCE: return "3. Без PKCE, адрес shikimori://oauth"
+            case .oobNoPKCE: return "4. Без PKCE, адрес для ручного кода"
+            case .oobPKCE: return "5. С PKCE, адрес для ручного кода"
+            }
+        }
+    }
+
+    /// Открывает страницу входа в одном из вариантов и сообщает, что вернулось (без кода и токенов).
+    func probeLogin(clientID rawID: String, _ variant: LoginProbe) async -> String {
+        let id = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return "Введите Client ID." }
+        let usePKCE = variant == .current || variant == .noState || variant == .oobPKCE
+        let useState = variant != .noState
+        let redirect = (variant == .oobNoPKCE || variant == .oobPKCE) ? ShikiConfig.redirect : ShikiConfig.browserRedirect
+        var items = [
+            URLQueryItem(name: "client_id", value: id),
+            URLQueryItem(name: "redirect_uri", value: redirect),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "scope", value: ShikiConfig.scopes)
+        ]
+        if useState { items.append(URLQueryItem(name: "state", value: Self.randomURLSafe(bytes: 18))) }
+        if usePKCE {
+            let verifier = Self.randomURLSafe(bytes: 48)
+            items.append(URLQueryItem(name: "code_challenge", value: Self.base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))))
+            items.append(URLQueryItem(name: "code_challenge_method", value: "S256"))
+        }
+        var c = URLComponents(string: ShikiConfig.host + "/oauth/authorize")
+        c?.queryItems = items
+        guard let url = c?.url else { return "Неверный адрес." }
+        do {
+            let callback: URL = try await withCheckedThrowingContinuation { cont in
+                let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "shikimori") { url, error in
+                    if let url { cont.resume(returning: url) } else { cont.resume(throwing: error ?? ShikiError.cancelled) }
+                }
+                session.presentationContextProvider = webAnchor
+                session.prefersEphemeralWebBrowserSession = false
+                webSession = session
+                if !session.start() { cont.resume(throwing: ShikiError.network("окно не открылось")) }
+            }
+            webSession = nil
+            let q = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let names = q.map(\.name).joined(separator: ", ")
+            if let err = q.first(where: { $0.name == "error" })?.value {
+                return "Сайт вернул ошибку: \(err). Параметры: \(names)"
+            }
+            return "Успех: сайт вернул код (параметры: \(names))."
+        } catch {
+            webSession = nil
+            return "Окно закрыто без ответа. Если на странице был текст ошибки, запишите его."
+        }
+    }
+
     private static func randomURLSafe(bytes: Int) -> String {
         var data = Data(count: bytes)
         let status = data.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, bytes, $0.baseAddress!) }
