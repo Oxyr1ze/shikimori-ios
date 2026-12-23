@@ -1,13 +1,9 @@
 import Foundation
 import SwiftUI
-import AuthenticationServices
-import CryptoKit
 
 enum ShikiConfig {
     static let host = "https://shikimori.io"
     static let redirect = "urn:ietf:wg:oauth:2.0:oob"
-    /// Адрес возврата для входа через браузер (PKCE): приложение само получает код.
-    static let browserRedirect = "shikimori://oauth"
     static let scopes = "user_rates comments topics"
     static let userAgent = "ShikiApp"
 }
@@ -17,7 +13,6 @@ enum ShikiError: LocalizedError {
     case unauthorized
     case network(String)
     case decoding(String)
-    case cancelled
 
     var errorDescription: String? {
         switch self {
@@ -27,7 +22,6 @@ enum ShikiError: LocalizedError {
         case .unauthorized: return "Нужно войти заново."
         case .network(let m): return "Нет соединения: \(m)"
         case .decoding(let m): return "Не удалось разобрать ответ: \(m)"
-        case .cancelled: return "Вход отменён."
         }
     }
 }
@@ -132,145 +126,6 @@ final class AuthManager: ObservableObject {
         user = try await get("/api/users/whoami")
     }
 
-    // MARK: Вход через браузер (PKCE, без секрета)
-
-    private var webSession: ASWebAuthenticationSession?
-    private let webAnchor = WebAuthAnchor()
-
-    /// Вход через окно браузера: приложение само получает код после «Разрешить». Нужно «публичное» приложение на сайте
-    /// с адресом возврата shikimori://oauth; секрет не используется (защита PKCE S256).
-    func browserLogin(clientID rawID: String) async throws {
-        let id = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { throw ShikiError.network("введите Client ID") }
-        saveClient(id: id, secret: "")
-
-        let verifier = Self.randomURLSafe(bytes: 48)
-        let challenge = Self.base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
-        let state = Self.randomURLSafe(bytes: 18)
-
-        var c = URLComponents(string: ShikiConfig.host + "/oauth/authorize")
-        c?.queryItems = [
-            URLQueryItem(name: "client_id", value: id),
-            URLQueryItem(name: "redirect_uri", value: ShikiConfig.browserRedirect),
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "scope", value: ShikiConfig.scopes),
-            URLQueryItem(name: "state", value: state),
-            URLQueryItem(name: "code_challenge", value: challenge),
-            URLQueryItem(name: "code_challenge_method", value: "S256")
-        ]
-        guard let url = c?.url else { throw ShikiError.network("неверный адрес") }
-
-        let callback: URL = try await withCheckedThrowingContinuation { cont in
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "shikimori") { url, error in
-                if let url {
-                    cont.resume(returning: url)
-                } else if let e = error as? ASWebAuthenticationSessionError, e.code == .canceledLogin {
-                    cont.resume(throwing: ShikiError.cancelled)
-                } else {
-                    cont.resume(throwing: ShikiError.network(error?.localizedDescription ?? "вход не удался"))
-                }
-            }
-            session.presentationContextProvider = webAnchor
-            session.prefersEphemeralWebBrowserSession = false
-            webSession = session
-            if !session.start() { cont.resume(throwing: ShikiError.network("не удалось открыть окно входа")) }
-        }
-        webSession = nil
-
-        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        func value(_ n: String) -> String? { items.first { $0.name == n }?.value }
-        if let err = value("error") {
-            if err == "access_denied" { throw ShikiError.cancelled }
-            throw ShikiError.http(0, value("error_description") ?? err)
-        }
-        guard value("state") == state, let code = value("code") else {
-            throw ShikiError.network("ответ сайта не совпал с запросом, попробуйте ещё раз")
-        }
-        let ok = try await tokenRequest([
-            "grant_type": "authorization_code",
-            "client_id": id,
-            "code": code,
-            "redirect_uri": ShikiConfig.browserRedirect,
-            "code_verifier": verifier
-        ])
-        guard ok else { throw ShikiError.unauthorized }
-        user = try await get("/api/users/whoami")
-    }
-
-    /// Вариант пробного запроса на страницу входа (только для диагностики).
-    enum LoginProbe: Int, CaseIterable, Identifiable {
-        case current, noState, noPKCE, oobNoPKCE, oobPKCE
-        var id: Int { rawValue }
-        var title: String {
-            switch self {
-            case .current: return "1. Как при обычном входе (PKCE, shikimori://oauth)"
-            case .noState: return "2. То же, без параметра state"
-            case .noPKCE: return "3. Без PKCE, адрес shikimori://oauth"
-            case .oobNoPKCE: return "4. Без PKCE, адрес для ручного кода"
-            case .oobPKCE: return "5. С PKCE, адрес для ручного кода"
-            }
-        }
-    }
-
-    /// Открывает страницу входа в одном из вариантов и сообщает, что вернулось (без кода и токенов).
-    func probeLogin(clientID rawID: String, _ variant: LoginProbe) async -> String {
-        let id = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { return "Введите Client ID." }
-        let usePKCE = variant == .current || variant == .noState || variant == .oobPKCE
-        let useState = variant != .noState
-        let redirect = (variant == .oobNoPKCE || variant == .oobPKCE) ? ShikiConfig.redirect : ShikiConfig.browserRedirect
-        var items = [
-            URLQueryItem(name: "client_id", value: id),
-            URLQueryItem(name: "redirect_uri", value: redirect),
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "scope", value: ShikiConfig.scopes)
-        ]
-        if useState { items.append(URLQueryItem(name: "state", value: Self.randomURLSafe(bytes: 18))) }
-        if usePKCE {
-            let verifier = Self.randomURLSafe(bytes: 48)
-            items.append(URLQueryItem(name: "code_challenge", value: Self.base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))))
-            items.append(URLQueryItem(name: "code_challenge_method", value: "S256"))
-        }
-        var c = URLComponents(string: ShikiConfig.host + "/oauth/authorize")
-        c?.queryItems = items
-        guard let url = c?.url else { return "Неверный адрес." }
-        do {
-            let callback: URL = try await withCheckedThrowingContinuation { cont in
-                let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "shikimori") { url, error in
-                    if let url { cont.resume(returning: url) } else { cont.resume(throwing: error ?? ShikiError.cancelled) }
-                }
-                session.presentationContextProvider = webAnchor
-                session.prefersEphemeralWebBrowserSession = false
-                webSession = session
-                if !session.start() { cont.resume(throwing: ShikiError.network("окно не открылось")) }
-            }
-            webSession = nil
-            let q = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            let names = q.map(\.name).joined(separator: ", ")
-            if let err = q.first(where: { $0.name == "error" })?.value {
-                return "Сайт вернул ошибку: \(err). Параметры: \(names)"
-            }
-            return "Успех: сайт вернул код (параметры: \(names))."
-        } catch {
-            webSession = nil
-            return "Окно закрыто без ответа. Если на странице был текст ошибки, запишите его."
-        }
-    }
-
-    private static func randomURLSafe(bytes: Int) -> String {
-        var data = Data(count: bytes)
-        let status = data.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, bytes, $0.baseAddress!) }
-        if status != errSecSuccess { data = Data((0..<bytes).map { _ in UInt8.random(in: 0...255) }) }
-        return base64URL(data)
-    }
-
-    private static func base64URL(_ data: Data) -> String {
-        data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-
     func logout() {
         Keychain.set("", for: "access_token")
         Keychain.set("", for: "refresh_token")
@@ -315,14 +170,12 @@ final class AuthManager: ObservableObject {
         if let running = refreshing { return await running.value }
         let task = Task<Bool, Never> { [self] in
             guard !refreshToken.isEmpty else { return false }
-            var fields = [
+            let result = try? await tokenRequest([
                 "grant_type": "refresh_token",
                 "client_id": clientID,
+                "client_secret": clientSecret,
                 "refresh_token": refreshToken
-            ]
-            // Публичное приложение (вход через браузер) работает без секрета
-            if !clientSecret.isEmpty { fields["client_secret"] = clientSecret }
-            let result = try? await tokenRequest(fields)
+            ])
             return result ?? false
         }
         refreshing = task
@@ -948,14 +801,5 @@ final class AuthManager: ObservableObject {
 
     func deleteRate(id: Int) async throws {
         _ = try await send("DELETE", "/api/v2/user_rates/\(id)")
-    }
-}
-
-
-/// Окно, поверх которого показывается страница входа.
-final class WebAuthAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        return windows.first { $0.isKeyWindow } ?? windows.first ?? ASPresentationAnchor()
     }
 }
