@@ -10,6 +10,7 @@ struct SetupView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var helpOpen = false
+    @State private var legacyOpen = false
     @State private var pageOpened = false
 
     private var haveClient: Bool { !clientID.isEmpty && !secret.isEmpty }
@@ -19,39 +20,27 @@ struct SetupView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
 
-                stepCard(1, "Данные приложения", done: haveClient) {
+                // Основной способ: только Client ID и вход через браузер (без секрета и копирования кода)
+                stepCard(1, "Приложение на сайте", done: !clientID.isEmpty) {
                     field("Client ID", text: $clientID, secure: false)
-                    field("Client Secret", text: $secret, secure: true)
                     helpBlock
                 }
 
-                stepCard(2, "Страница входа", done: pageOpened) {
-                    Text("Откроется сайт Shikimori. Войдите и разрешите доступ, затем скопируйте показанный код.")
+                stepCard(2, "Вход", done: false) {
+                    Text("Откроется страница Shikimori. Войдите и нажмите «Разрешить»: приложение само получит доступ.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button {
-                        auth.saveClient(id: clientID, secret: secret)
-                        if let url = auth.authorizeURL() { pageOpened = true; openURL(url) }
-                    } label: {
-                        Label("Открыть страницу входа", systemImage: "safari").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
-                    .disabled(!haveClient)
-                }
-
-                stepCard(3, "Код и вход", done: false) {
-                    field("Код со страницы Shikimori", text: $code, secure: false)
-                    Button {
-                        Task { await signIn() }
+                        Task { await browserSignIn() }
                     } label: {
                         HStack {
                             if busy { ProgressView() }
-                            Text("Войти").font(.headline).frame(maxWidth: .infinity)
+                            Label("Войти через Shikimori", systemImage: "person.badge.key.fill")
+                                .font(.headline).frame(maxWidth: .infinity)
                         }
                     }
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)
-                    .disabled(code.isEmpty || busy)
+                    .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty || busy)
                 }
 
                 if let error {
@@ -59,6 +48,41 @@ struct SetupView: View {
                         .font(.footnote).foregroundStyle(.red)
                         .padding(.horizontal, 4)
                 }
+
+                // Запасной способ: приложение с секретом и ручной ввод кода
+                DisclosureGroup(isExpanded: $legacyOpen) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Если вход через браузер не работает: данные обычного (конфиденциального) приложения и код со страницы сайта.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        field("Client Secret", text: $secret, secure: true)
+                        Button {
+                            auth.saveClient(id: clientID, secret: secret)
+                            if let url = auth.authorizeURL() { pageOpened = true; openURL(url) }
+                        } label: {
+                            Label(pageOpened ? "Страница открыта. Открыть ещё раз" : "Открыть страницу входа", systemImage: "safari")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
+                        .disabled(!haveClient)
+                        field("Код со страницы Shikimori", text: $code, secure: false)
+                        Button {
+                            Task { await signIn() }
+                        } label: {
+                            Text("Войти с кодом").font(.headline).frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
+                        .disabled(code.isEmpty || busy)
+                    }
+                    .padding(.top, 10)
+                } label: {
+                    Label("Запасной способ", systemImage: "key.horizontal")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .tint(.secondary)
+                .padding(16)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
             .padding(20)
             .padding(.bottom, 20)
@@ -110,7 +134,7 @@ struct SetupView: View {
     private var helpBlock: some View {
         DisclosureGroup(isExpanded: $helpOpen) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("1. Откройте страницу приложений Shikimori и войдите.\n2. Создайте приложение. В поле Redirect URI вставьте: urn:ietf:wg:oauth:2.0:oob\n3. Отметьте права: user_rates, comments, topics.\n4. Сохраните и скопируйте Client ID и Client Secret сюда (копируйте и вставляйте, не печатайте вручную).")
+                Text("1. Откройте страницу приложений Shikimori и войдите.\n2. Создайте новое приложение. Если в форме есть пункт «Конфиденциальное» (Confidential), снимите галочку: приложение должно быть публичным.\n3. В поле Redirect URI впишите: shikimori://oauth\n4. Отметьте права: user_rates, comments, topics.\n5. Сохраните и скопируйте Client ID (копируйте и вставляйте, не печатайте вручную). Секрет для этого способа не нужен.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button {
                     if let url = URL(string: "\(ShikiConfig.host)/oauth/applications") { openURL(url) }
@@ -121,7 +145,7 @@ struct SetupView: View {
             }
             .padding(.top, 6)
         } label: {
-            Label("Где взять Client ID и Secret?", systemImage: "questionmark.circle")
+            Label("Где взять Client ID?", systemImage: "questionmark.circle")
                 .font(.footnote.weight(.semibold))
         }
         .tint(.secondary)
@@ -150,6 +174,25 @@ struct SetupView: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
+    }
+
+    private func browserSignIn() async {
+        busy = true
+        error = nil
+        do {
+            try await auth.browserLogin(clientID: clientID)
+        } catch ShikiError.cancelled {
+            // закрыли окно или нажали «Запретить»: сообщение не нужно
+        } catch {
+            var text = error.localizedDescription
+            if text.contains("invalid_client") {
+                text += "\n\nПохоже, приложение на сайте создано как «конфиденциальное». Создайте публичное (без галочки «Конфиденциальное») с адресом возврата shikimori://oauth или воспользуйтесь запасным способом."
+            } else if text.contains("redirect") {
+                text += "\n\nПроверьте, что в приложении на сайте указан Redirect URI: shikimori://oauth"
+            }
+            self.error = text
+        }
+        busy = false
     }
 
     private func signIn() async {
